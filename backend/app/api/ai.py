@@ -3,8 +3,9 @@ from flask import Blueprint, g, request
 
 from app.schemas.common import parse_body
 from app.schemas.storage import ChatIn, PromptUpdateIn
-from app.services import ai_service, prompt_service
+from app.services import ai_service, prompt_service, speech_service
 from app.tools import get_tools
+from app.utils.errors import ApiError
 from app.utils.responses import ok
 
 bp = Blueprint("ai", __name__, url_prefix="/api/ai")
@@ -13,8 +14,25 @@ bp = Blueprint("ai", __name__, url_prefix="/api/ai")
 @bp.post("/chat")
 def chat():
     body = parse_body(ChatIn)
+    return ok(_run_chat(body.message, body.session_id))
+
+
+def _run_chat(message: str, session_id: str | None) -> dict:
     g.source = "ai"  # 让工具产生的操作日志标记为 AI 来源
-    return ok(ai_service.chat(body.message, body.session_id))
+    return ai_service.chat(message, session_id)
+
+
+@bp.post("/chat/voice")
+def voice_chat():
+    if not ai_service.chat_configured():
+        raise ApiError("请在服务端配置 DEEPSEEK_API_KEY 后使用语音对话", 503)
+    text = speech_service.transcribe(request.files.get("file"))
+    return ok({"text": text, "chat": _run_chat(text, request.form.get("session_id"))})
+
+
+@bp.post("/transcribe")
+def transcribe():
+    return ok({"text": speech_service.transcribe(request.files.get("file"))})
 
 
 @bp.get("/status")

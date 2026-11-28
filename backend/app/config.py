@@ -65,6 +65,11 @@ class Config:
     AI_MAX_ITERATIONS = _int("AI_MAX_ITERATIONS", 8)
     AI_HISTORY_LIMIT = 20
 
+    # 语音转写（可选，安装 requirements-voice.txt 后在服务端运行）
+    WHISPER_MODEL = os.getenv("WHISPER_MODEL") or "small"
+    WHISPER_LANGUAGE = os.getenv("WHISPER_LANGUAGE") or "zh"
+    WHISPER_CACHE_DIR = os.getenv("WHISPER_CACHE_DIR") or str(BASE_DIR / "weights" / "whisper")
+
     # 视觉识图（DeepSeek 多模态，OpenAI 兼容 /chat/completions）
     # deepseek-flash 支持图片输入，默认复用对话的 API Base 与 Key；
     # 如需其它兼容网关，可用 VISION_* 单独覆盖。

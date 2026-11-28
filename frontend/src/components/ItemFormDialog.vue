@@ -1,7 +1,7 @@
 <script setup>
 import { computed, reactive, ref, watch } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Camera, Plus, Star, StarFilled, Delete, Picture } from '@element-plus/icons-vue'
+import { Plus, Star, StarFilled, Delete, Picture } from '@element-plus/icons-vue'
 import { listRooms } from '../api/rooms'
 import { getContainerTree } from '../api/containers'
 import { listCategories } from '../api/categories'
@@ -9,7 +9,6 @@ import { listTags } from '../api/tags'
 import { createItem, getItem, updateItem } from '../api/items'
 import { deletePhoto, setPrimaryPhoto, uploadPhoto } from '../api/photos'
 import { COLOR_FAMILIES, STATUS_OPTIONS, photoUrl } from '../utils/format'
-import { downscalePhoto } from '../utils/image'
 
 const props = defineProps({
   modelValue: { type: Boolean, default: false },
@@ -25,7 +24,6 @@ const visible = computed({
 })
 
 const formRef = ref()
-const cameraInput = ref()
 const rooms = ref([])
 const categories = ref([])
 const tags = ref([])
@@ -34,7 +32,6 @@ const existingPhotos = ref([])
 const newPhotos = ref([])
 const loading = ref(false)
 const saving = ref(false)
-const cameraUploading = ref(false)
 const savedFlag = ref(false)
 
 const form = reactive({
@@ -153,29 +150,6 @@ function uploadRequest(options) {
   return uploadFile(options.file)
 }
 
-function triggerCamera() {
-  cameraInput.value?.click()
-}
-
-/** 拍照可选多张：逐张压缩到 480p 后上传，单张失败不影响其余照片。 */
-async function onCameraPick(event) {
-  const files = Array.from(event.target.files || [])
-  event.target.value = ''
-  if (!files.length) return
-  cameraUploading.value = true
-  try {
-    for (const file of files) {
-      try {
-        await uploadFile(await downscalePhoto(file))
-      } catch {
-        // 单张失败不影响其余照片
-      }
-    }
-  } finally {
-    cameraUploading.value = false
-  }
-}
-
 async function removePhoto(photo) {
   await ElMessageBox.confirm('确定删除这张照片吗？', '删除照片', {
     type: 'warning',
@@ -265,7 +239,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
         </el-form-item>
 
         <el-row :gutter="14">
-          <el-col :xs="24" :sm="12">
+          <el-col :span="12">
             <el-form-item label="房间" prop="room_id">
               <el-select
                 v-model="form.room_id"
@@ -277,7 +251,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :xs="24" :sm="12">
+          <el-col :span="12">
             <el-form-item label="容器">
               <el-tree-select
                 v-model="form.container_id"
@@ -295,7 +269,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
         </el-row>
 
         <el-row :gutter="14">
-          <el-col :xs="24" :sm="12">
+          <el-col :span="12">
             <el-form-item label="分类">
               <el-select
                 v-model="form.category_name"
@@ -315,7 +289,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :xs="24" :sm="12">
+          <el-col :span="12">
             <el-form-item label="标签">
               <el-select
                 v-model="form.tag_names"
@@ -334,17 +308,17 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
         </el-row>
 
         <el-row :gutter="14">
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="数量" prop="quantity">
               <el-input-number v-model="form.quantity" :min="0" :max="999999" style="width: 100%" />
             </el-form-item>
           </el-col>
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="单位">
               <el-input v-model="form.unit" placeholder="件" />
             </el-form-item>
           </el-col>
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="色系">
               <el-select
                 v-model="form.color_family"
@@ -364,7 +338,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
               </el-select>
             </el-form-item>
           </el-col>
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="状态">
               <el-select v-model="form.status" style="width: 100%">
                 <el-option
@@ -379,7 +353,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
         </el-row>
 
         <el-row :gutter="14">
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="购买日期">
               <el-date-picker
                 v-model="form.purchase_date"
@@ -391,7 +365,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
               />
             </el-form-item>
           </el-col>
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="生产日期">
               <el-date-picker
                 v-model="form.production_date"
@@ -403,7 +377,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
               />
             </el-form-item>
           </el-col>
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="有效期">
               <el-input
                 v-model="form.valid_period"
@@ -413,7 +387,7 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
               />
             </el-form-item>
           </el-col>
-          <el-col :xs="12" :sm="6">
+          <el-col :span="6">
             <el-form-item label="过期时间">
               <el-date-picker
                 v-model="form.expiry_date"
@@ -479,33 +453,13 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
                 <span>上传照片</span>
               </div>
             </el-upload>
-
-            <button
-              type="button"
-              class="photo-add photo-camera"
-              :disabled="cameraUploading"
-              @click="triggerCamera"
-            >
-              <el-icon :size="20"><Camera /></el-icon>
-              <span>{{ cameraUploading ? '上传中…' : '拍照' }}</span>
-            </button>
-
-            <input
-              ref="cameraInput"
-              class="camera-input"
-              type="file"
-              accept="image/*"
-              capture="environment"
-              multiple
-              @change="onCameraPick"
-            />
           </div>
         </el-form-item>
       </el-form>
 
       <div class="photo-tip">
         <el-icon><Picture /></el-icon>
-        支持多选上传或连拍多张（JPG / PNG / WEBP / GIF，单张不超过 20MB）。上传后可到「拍照识物」做 AI 识别。
+        支持多选上传（JPG / PNG / WEBP / GIF，单张不超过 20MB）。上传后可到「图片识物」做 AI 识别。
       </div>
     </div>
 
@@ -569,7 +523,8 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
   transition: opacity 0.15s;
 }
 
-.photo-tile:hover .photo-actions {
+.photo-tile:hover .photo-actions,
+.photo-tile:focus-within .photo-actions {
   opacity: 1;
 }
 
@@ -601,15 +556,6 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
 .photo-add:hover {
   border-color: var(--brand);
   background: var(--brand-soft);
-}
-
-.photo-camera {
-  border-style: solid;
-  border-color: var(--brand-line);
-}
-
-.camera-input {
-  display: none;
 }
 
 .photo-tip {

@@ -68,7 +68,7 @@ onMounted(load)
       </div>
       <div class="toolbar">
         <el-button :icon="Refresh" @click="load">刷新</el-button>
-        <el-button :icon="Camera" @click="router.push('/recognize')">拍照识物</el-button>
+        <el-button :icon="Camera" @click="router.push('/recognize')">图片识物</el-button>
         <el-button type="primary" :icon="Box" @click="router.push('/items?new=1')">
           新增物品
         </el-button>
@@ -385,20 +385,5 @@ onMounted(load)
 
 :deep(.el-table__row) {
   cursor: pointer;
-}
-
-@media (max-width: 1000px) {
-  .two-col {
-    grid-template-columns: 1fr;
-  }
-}
-
-@media (max-width: 560px) {
-  .quick-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  .room-row {
-    grid-template-columns: 90px 1fr 32px;
-  }
 }
 </style>

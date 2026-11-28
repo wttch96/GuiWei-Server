@@ -1,0 +1,20 @@
+import Foundation
+
+extension GuiWeiAPI {
+    func uploadFile<Value: Decodable>(
+        _ path: String, data: Data, filename: String, contentType: String,
+        fields: [String: String] = [:], timeout: TimeInterval = 120
+    ) async throws -> Value {
+        let boundary = UUID().uuidString
+        var body = Data()
+        for (name, value) in fields {
+            body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"\(name)\"\r\n\r\n\(value)\r\n".utf8))
+        }
+        body.append(Data("--\(boundary)\r\nContent-Disposition: form-data; name=\"file\"; filename=\"\(filename)\"\r\nContent-Type: \(contentType)\r\n\r\n".utf8))
+        body.append(data)
+        body.append(Data("\r\n--\(boundary)--\r\n".utf8))
+        var upload = try request(path, method: "POST", body: body, timeout: timeout)
+        upload.setValue("multipart/form-data; boundary=\(boundary)", forHTTPHeaderField: "Content-Type")
+        return try await perform(upload)
+    }
+}

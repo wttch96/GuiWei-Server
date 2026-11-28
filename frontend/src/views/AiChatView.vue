@@ -9,6 +9,7 @@ import {
   EditPen,
   Location,
   MagicStick,
+  Microphone,
   Plus,
   Promotion,
   Refresh,
@@ -16,6 +17,7 @@ import {
 } from '@element-plus/icons-vue'
 import {
   chat,
+  chatWithAudio,
   getAiStatus,
   getSessionMessages,
   getSessions,
@@ -23,6 +25,7 @@ import {
   removeSession,
 } from '../api/ai'
 import { useAuthStore } from '../stores/auth'
+import { useVoiceInput } from '../composables/useVoiceInput'
 import { formatDate, photoUrl, prettyJson, statusInfo } from '../utils/format'
 import MarkdownBody from '../components/MarkdownBody.vue'
 
@@ -52,6 +55,18 @@ const sessions = ref([])
 const sessionsLoading = ref(false)
 const sessionUsage = ref(emptyUsage())
 const userInitial = computed(() => (auth.adminName || '管').slice(0, 1).toUpperCase())
+const { voicePhase, startRecording, finishRecording, cancelRecording } = useVoiceInput(sendVoice)
+const voiceBusy = computed(() => voicePhase.value !== 'idle')
+
+function toggleRecording() {
+  if (voicePhase.value === 'recording') {
+    finishRecording()
+  } else if (status.value && !status.value.speech?.installed) {
+    ElMessage.warning('后端尚未启用语音转写，请安装 requirements-voice.txt 后刷新页面')
+  } else {
+    startRecording(status.value?.speech?.max_seconds)
+  }
+}
 
 function emptyUsage() {
   return { input_tokens: 0, output_tokens: 0, total_tokens: 0, llm_calls: 0 }
@@ -112,9 +127,37 @@ async function scrollToBottom() {
   if (el) el.scrollTop = el.scrollHeight
 }
 
+function rememberSession(id) {
+  if (sessionId.value === id) return
+  sessionId.value = id
+  localStorage.setItem(SESSION_KEY, id)
+}
+
+function appendReply(result) {
+  rememberSession(result.session_id)
+  messages.value.push({
+    role: 'assistant',
+    content: result.reply,
+    tool_calls: result.tool_calls || [],
+    cards: result.cards || [],
+    usage: result.usage || null,
+  })
+  sessionUsage.value = result.session_usage || sumUsage(
+    messages.value.filter((row) => row.role === 'assistant').map((row) => row.usage),
+  )
+}
+
+async function sendVoice(audio, filename) {
+  if (!sessionId.value) rememberSession(crypto.randomUUID())
+  const result = await chatWithAudio(audio, filename, sessionId.value)
+  messages.value.push({ role: 'user', content: result.text })
+  appendReply(result.chat)
+  await scrollToBottom()
+}
+
 async function send(text) {
   const message = (text ?? input.value).trim()
-  if (!message || sending.value) return
+  if (!message || sending.value || voiceBusy.value) return
   if (status.value && !status.value.chat_configured) {
     ElMessage.warning('尚未配置 DEEPSEEK_API_KEY，请先在 backend/.env 中配置')
     return
@@ -128,18 +171,7 @@ async function send(text) {
       message,
       session_id: sessionId.value || null,
     })
-    sessionId.value = result.session_id
-    localStorage.setItem(SESSION_KEY, result.session_id)
-    messages.value.push({
-      role: 'assistant',
-      content: result.reply,
-      tool_calls: result.tool_calls || [],
-      cards: result.cards || [],
-      usage: result.usage || null,
-    })
-    sessionUsage.value = result.session_usage || sumUsage(
-      messages.value.filter((row) => row.role === 'assistant').map((row) => row.usage),
-    )
+    appendReply(result)
   } catch {
     // 请求层已提示错误，保留用户消息便于重试
   } finally {
@@ -149,6 +181,7 @@ async function send(text) {
 }
 
 async function newSession() {
+  if (voiceBusy.value) return
   if (messages.value.length) {
     try {
       await ElMessageBox.confirm(
@@ -187,7 +220,7 @@ function openSessions() {
 }
 
 async function openSession(session) {
-  if (sending.value) return
+  if (sending.value || voiceBusy.value) return
   sessionsVisible.value = false
   if (session.session_id === sessionId.value && messages.value.length) return
   sessionId.value = session.session_id
@@ -251,10 +284,10 @@ onMounted(async () => {
             本会话 {{ formatTokens(sessionUsage.total_tokens) }} tokens
           </el-tag>
         </el-tooltip>
-        <el-button :icon="ChatDotRound" @click="openSessions">会话</el-button>
+        <el-button :icon="ChatDotRound" :disabled="voiceBusy" @click="openSessions">会话</el-button>
         <el-button :icon="Tools" @click="toolsVisible = true">可用工具 {{ tools.length }}</el-button>
         <el-button :icon="EditPen" @click="router.push('/ai/prompts')">提示词</el-button>
-        <el-button type="primary" plain :icon="Plus" @click="newSession">新建会话</el-button>
+        <el-button type="primary" plain :icon="Plus" :disabled="voiceBusy" @click="newSession">新建会话</el-button>
       </div>
     </div>
 
@@ -278,7 +311,7 @@ onMounted(async () => {
               v-for="item in suggestions"
               :key="item"
               class="suggestion"
-              :disabled="sending"
+              :disabled="sending || voiceBusy"
               @click="send(item)"
             >
               <el-icon><ChatDotRound /></el-icon>
@@ -449,16 +482,30 @@ onMounted(async () => {
           @keydown.enter.exact.prevent="send()"
         />
         <div class="composer-foot">
-          <span class="composer-hint">Enter 发送 · Shift + Enter 换行 · 删除类操作会先向你确认</span>
-          <el-button
-            type="primary"
-            :icon="Promotion"
-            :loading="sending"
-            :disabled="!input.trim()"
-            @click="send()"
-          >
-            发送
-          </el-button>
+          <span class="composer-hint" role="status">
+            {{ voicePhase === 'recording' ? '录音中，再点一下发送' : voicePhase === 'sending' ? '助手正在处理语音…' : 'Enter 发送 · Shift + Enter 换行 · 删除类操作会先向你确认' }}
+          </span>
+          <div class="composer-actions">
+            <el-button v-if="voicePhase === 'recording'" text @click="cancelRecording">取消录音</el-button>
+            <el-button
+              :icon="Microphone"
+              :type="voicePhase === 'recording' ? 'danger' : 'default'"
+              :loading="voicePhase === 'sending'"
+              :disabled="sending || historyLoading || voicePhase === 'requesting' || status?.chat_configured === false"
+              @click="toggleRecording"
+            >
+              {{ voicePhase === 'recording' ? '结束并发送' : '语音输入' }}
+            </el-button>
+            <el-button
+              type="primary"
+              :icon="Promotion"
+              :loading="sending"
+              :disabled="voiceBusy || !input.trim()"
+              @click="send()"
+            >
+              发送
+            </el-button>
+          </div>
         </div>
       </div>
     </section>
@@ -523,8 +570,8 @@ onMounted(async () => {
 
 <style scoped>
 .chat-page {
-  height: calc(100vh - 114px);
-  height: calc(100dvh - 114px);
+  height: 100%;
+  min-height: 480px;
 }
 
 .chat-panel {
@@ -975,6 +1022,12 @@ onMounted(async () => {
   color: var(--muted);
 }
 
+.composer-actions {
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 .drawer-sub {
   margin: 0 0 14px;
   color: var(--muted);
@@ -1062,24 +1115,5 @@ onMounted(async () => {
 .session-item :deep(.el-button) {
   flex: none;
   align-self: center;
-}
-
-@media (max-width: 640px) {
-  .chat-page {
-    height: calc(100vh - 94px);
-    height: calc(100dvh - 94px);
-  }
-  .chat-scroll {
-    padding: 14px 12px 8px;
-  }
-  .msg-body {
-    max-width: 84%;
-  }
-  .item-cards {
-    grid-template-columns: 1fr;
-  }
-  .composer-hint {
-    display: none;
-  }
 }
 </style>

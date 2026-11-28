@@ -12,10 +12,8 @@ const route = useRoute()
 const router = useRouter()
 const store = useAuthStore()
 
-const mobileQuery = '(max-width: 767px)'
-const isMobile = ref(window.matchMedia(mobileQuery).matches)
-const mobileNav = ref(false)
-const collapsed = ref(window.innerWidth < 1024)
+const collapsed = ref(false)
+const mainRef = ref()
 const pwdVisible = ref(false)
 const pwdSaving = ref(false)
 const pwdRef = ref()
@@ -106,76 +104,53 @@ function onCommand(command) {
   }
 }
 
-let lastDesktop = window.innerWidth >= 1024
-
-function onResize() {
-  const mobile = window.matchMedia(mobileQuery).matches
-  if (mobile !== isMobile.value) {
-    isMobile.value = mobile
-    mobileNav.value = false
-  }
-  const desktop = window.innerWidth >= 1024
-  if (desktop !== lastDesktop) {
-    collapsed.value = !desktop
-    lastDesktop = desktop
-  }
-}
-
-function toggleNav() {
-  if (isMobile.value) mobileNav.value = true
-  else collapsed.value = !collapsed.value
-}
-
 onMounted(() => {
-  window.addEventListener('resize', onResize)
   if (!store.admin) store.fetchMe().catch(() => {})
   loadBalance()
   balanceTimer = window.setInterval(() => loadBalance(), 5 * 60 * 1000)
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('resize', onResize)
   if (balanceTimer) window.clearInterval(balanceTimer)
 })
 
 watch(
   () => route.path,
   () => {
-    mobileNav.value = false
+    mainRef.value?.$el.scrollTo({ top: 0 })
   },
 )
 </script>
 
 <template>
   <el-container class="admin-shell">
-    <el-aside v-if="!isMobile" :width="collapsed ? '72px' : '238px'" class="aside">
+    <el-aside :width="collapsed ? '68px' : '224px'" class="aside">
       <SideNav :collapsed="collapsed" />
     </el-aside>
 
-    <el-drawer
-      v-model="mobileNav"
-      direction="ltr"
-      size="248px"
-      :with-header="false"
-      class="mobile-nav-drawer"
-      append-to-body
-    >
-      <SideNav @navigate="mobileNav = false" />
-    </el-drawer>
-
     <el-container class="body">
-      <el-header class="topbar" height="66px">
+      <el-header class="topbar" height="60px">
         <div class="topbar-left">
-          <el-button text circle @click="toggleNav">
+          <el-button
+            text
+            class="nav-toggle"
+            :title="collapsed ? '展开侧栏' : '收起侧栏'"
+            :aria-label="collapsed ? '展开侧栏' : '收起侧栏'"
+            :aria-expanded="!collapsed"
+            @click="collapsed = !collapsed"
+          >
             <el-icon :size="18">
-              <Expand v-if="isMobile || collapsed" />
+              <Expand v-if="collapsed" />
               <Fold v-else />
             </el-icon>
           </el-button>
-          <div>
-            <div class="page-crumb">{{ pageTitle }}</div>
-            <div class="page-crumb-sub">智能收纳 · 管理后台</div>
-          </div>
+          <el-breadcrumb separator="/">
+            <el-breadcrumb-item :to="{ name: 'dashboard' }">工作台</el-breadcrumb-item>
+            <el-breadcrumb-item v-if="route.name === 'room-detail'" :to="{ name: 'rooms' }">
+              房间与容器
+            </el-breadcrumb-item>
+            <el-breadcrumb-item>{{ pageTitle }}</el-breadcrumb-item>
+          </el-breadcrumb>
         </div>
         <div class="topbar-right">
           <el-tooltip
@@ -196,15 +171,13 @@ watch(
               <span class="balance-amount">{{ balanceLoading ? '…' : balanceValue }}</span>
             </button>
           </el-tooltip>
-          <el-button circle class="ai-btn" @click="router.push('/ai')">
-            <el-icon><MagicStick /></el-icon>
-          </el-button>
+          <el-button class="ai-btn" :icon="MagicStick" @click="router.push('/ai')">AI 助手</el-button>
           <el-dropdown trigger="click" @command="onCommand">
-            <span class="user-chip">
+            <button type="button" class="user-chip" aria-label="管理员账户">
               <el-avatar :size="30" class="avatar">{{ initial }}</el-avatar>
               <span class="user-name">{{ store.adminName }}</span>
               <el-icon class="muted"><ArrowDown /></el-icon>
-            </span>
+            </button>
             <template #dropdown>
               <el-dropdown-menu>
                 <el-dropdown-item command="password">修改密码</el-dropdown-item>
@@ -215,7 +188,7 @@ watch(
         </div>
       </el-header>
 
-      <el-main class="main">
+      <el-main ref="mainRef" class="main">
         <router-view />
       </el-main>
     </el-container>
@@ -250,7 +223,7 @@ watch(
 }
 
 .aside {
-  background: #14332c;
+  background: var(--sidebar);
   transition: width 0.2s ease;
   overflow: hidden;
 }
@@ -265,7 +238,7 @@ watch(
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 20px;
+  padding: 0 26px 0 20px;
   flex: none;
 }
 
@@ -275,17 +248,15 @@ watch(
   gap: 12px;
 }
 
-.page-crumb {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.2;
+.nav-toggle {
+  width: 34px;
+  padding: 0;
+  color: var(--muted);
 }
 
-.page-crumb-sub {
-  font-size: 11px;
-  color: var(--muted);
-  margin-top: 3px;
-  letter-spacing: 0.02em;
+.topbar-left :deep(.el-breadcrumb__inner) {
+  font-weight: 500;
+  font-size: 13px;
 }
 
 .topbar-right {
@@ -366,6 +337,9 @@ watch(
   gap: 8px;
   cursor: pointer;
   padding: 4px 8px 4px 4px;
+  background: none;
+  border: 1px solid transparent;
+  font: inherit;
   border-radius: 999px;
   transition: background 0.15s;
 }
@@ -385,29 +359,9 @@ watch(
 }
 
 .main {
-  padding: 24px;
+  padding: 28px;
   overflow-y: auto;
   background: var(--bg);
 }
 
-@media (max-width: 640px) {
-  .topbar {
-    padding: 0 12px;
-  }
-  .main {
-    padding: 14px 12px;
-  }
-  .user-name {
-    display: none;
-  }
-  .balance-brand {
-    display: none;
-  }
-  .page-crumb-sub {
-    display: none;
-  }
-  .topbar-right {
-    gap: 8px;
-  }
-}
 </style>

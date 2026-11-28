@@ -4,7 +4,6 @@ import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
   Box,
-  Camera,
   Check,
   Delete,
   Grid,
@@ -53,11 +52,8 @@ const similarItems = ref([])
 const similarLoading = ref(false)
 const similarChecked = ref(false)
 const formRef = ref()
-const cameraInput = ref()
-// 拍照模式：single 压缩到 480p 走单件识别；multi 保留原图走多物品切割
-const captureMode = ref('single')
+const uploadMode = ref('single')
 const uploaderRef = ref()
-const resultPanel = ref()
 const batch = ref([])
 // 一句话操作：command 为用户输入，targetItem 为选中的已有相似物品
 const command = ref('')
@@ -587,8 +583,8 @@ function notifyUploaded(count) {
     toastCount = 0
     ElMessage.success(
       total > 1
-        ? `已上传 ${total} 张照片，正在识别最新一张，可点缩略图切换`
-        : '照片已上传，正在自动识别…',
+        ? `已上传 ${total} 张照片，可点缩略图切换`
+        : '照片已上传',
     )
   }, 250)
 }
@@ -618,10 +614,9 @@ async function handleFiles(files, { compress = true, mode = 'single' } = {}) {
       ...uploaded.slice().reverse(),
       ...recent.value.filter((row) => !fresh.has(row.id)),
     ]
-    // 连拍时一次返回多张，最后一张才是刚拍的；以它作为当前照片和主图
+    // 批量上传后查看最后一张，作为当前照片和主图
     await activatePhoto(uploaded[uploaded.length - 1])
     notifyUploaded(uploaded.length)
-    scrollToResult()
 
     if (mode === 'multi') {
       if (detectionAvailable.value) {
@@ -633,7 +628,7 @@ async function handleFiles(files, { compress = true, mode = 'single' } = {}) {
       }
       return
     }
-    // 单件：拍完先自动识别一次，用户随后可用一句话指令把物品放到指定位置
+    // 单件上传后自动识别，用户可用一句话指令将物品放到指定位置
     if (visionReady.value) analyze()
   } finally {
     uploading.value = false
@@ -648,35 +643,11 @@ function onUploadChange(_file, uploadFiles) {
     const files = pendingFiles
     pendingFiles = []
     uploaderRef.value?.clearFiles()
-    if (files.length) handleFiles(files)
+    if (files.length) {
+      const mode = uploadMode.value
+      handleFiles(files, { compress: mode === 'single', mode })
+    }
   }, 30)
-}
-
-/** 手机上上传完成后直接滚到第 2 步，避免误以为还停在上传页。 */
-async function scrollToResult() {
-  if (!window.matchMedia('(max-width: 1024px)').matches) return
-  await nextTick()
-  resultPanel.value?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-}
-
-/** 打开相机/相册；mode 决定后续是否压缩、是否自动切割。 */
-function triggerCamera(mode = 'single') {
-  captureMode.value = mode
-  cameraInput.value?.click()
-}
-
-/** 文件选择完成：按当前拍照模式交给 handleFiles。 */
-async function onCameraPick(event) {
-  const files = Array.from(event.target.files || [])
-  event.target.value = ''
-  const mode = captureMode.value
-  await handleFiles(files, { compress: mode !== 'multi', mode })
-}
-
-/** 重拍：清空当前工作区后沿用上次的拍照模式。 */
-function retake() {
-  resetWorkspace()
-  triggerCamera(captureMode.value)
 }
 
 /** 调用视觉模型识别当前照片；切换照片后丢弃过期响应。 */
@@ -821,7 +792,7 @@ onBeforeUnmount(discardUnsavedCrops)
   <div class="page">
     <div class="page-head">
       <div>
-        <h1 class="page-title">拍照识物</h1>
+        <h1 class="page-title">图片识物</h1>
         <p class="page-sub">第 1 步上传照片，第 2 步确认识别结果并入库</p>
       </div>
       <el-tag
@@ -844,7 +815,7 @@ onBeforeUnmount(discardUnsavedCrops)
     />
 
     <div class="recognize-grid">
-      <!-- 第 1 步：拍照 / 上传。单件自动压缩，多件保留原图供切割 -->
+      <!-- 第 1 步：上传。单件自动压缩，多件保留原图供切割 -->
       <section class="panel upload-panel">
         <div class="panel-head">
           <span class="panel-title"><em class="step">1</em>上传照片</span>
@@ -871,18 +842,12 @@ onBeforeUnmount(discardUnsavedCrops)
           </div>
         </div>
 
-        <input
-          ref="cameraInput"
-          class="camera-input"
-          type="file"
-          accept="image/*"
-          capture="environment"
-          multiple
-          @change="onCameraPick"
-        />
-
         <template v-if="!photo">
           <div class="upload-choices">
+            <el-radio-group v-model="uploadMode" aria-label="识别方式" :disabled="uploading">
+              <el-radio-button value="single">单物品识别</el-radio-button>
+              <el-radio-button value="multi" :disabled="!detectionAvailable">多物品识别</el-radio-button>
+            </el-radio-group>
             <el-upload
               ref="uploaderRef"
               class="uploader"
@@ -890,32 +855,20 @@ onBeforeUnmount(discardUnsavedCrops)
               multiple
               :auto-upload="false"
               :show-file-list="false"
+              :disabled="uploading"
               :on-change="onUploadChange"
               accept="image/jpeg,image/png,image/webp,image/gif"
             >
               <el-icon class="upload-icon"><UploadFilled /></el-icon>
               <div class="upload-text">
-                <span class="drag-only">拖拽照片到这里，或<em>点击选择</em></span>
-                <span class="mobile-only">从相册选择照片</span>
+                {{ uploading ? '正在上传照片…' : '拖拽照片到这里，或' }}
+                <em v-if="!uploading">点击选择</em>
               </div>
               <div class="upload-hint">
-                单件照片会自动压缩到 480p；JPG / PNG / WEBP / GIF，单张不超过 20MB
+                {{ uploadMode === 'single' ? '单件照片自动压缩到 480p' : '多件检测保留原图用于切割' }}。
+                JPG / PNG / WEBP / GIF，单张不超过 20MB
               </div>
             </el-upload>
-
-            <div class="camera-row">
-              <el-button
-                :icon="Camera"
-                :loading="uploading"
-                @click="triggerCamera('single')"
-              >
-                拍单件
-              </el-button>
-              <el-button :icon="Grid" :loading="uploading" @click="triggerCamera('multi')">
-                拍多件
-              </el-button>
-              <span class="camera-hint">单件自动压缩到 480p；多件保留原图用于切割</span>
-            </div>
           </div>
         </template>
 
@@ -968,22 +921,31 @@ onBeforeUnmount(discardUnsavedCrops)
             >
               查看物品
             </el-button>
-            <el-button
-              :icon="captureMode === 'multi' ? Grid : Camera"
-              :loading="uploading"
-              @click="triggerCamera(captureMode)"
+            <el-upload
+              ref="uploaderRef"
+              multiple
+              :auto-upload="false"
+              :show-file-list="false"
+              :disabled="uploading || detecting || analyzing"
+              :on-change="onUploadChange"
+              accept="image/jpeg,image/png,image/webp,image/gif"
             >
-              {{ captureMode === 'multi' ? '继续拍多件' : '继续拍单件' }}
-            </el-button>
-            <el-button :icon="Camera" @click="retake">重拍</el-button>
-            <el-button :icon="UploadFilled" @click="resetWorkspace">更换照片</el-button>
-            <el-button type="danger" plain :icon="Delete" @click="removeCurrent">删除</el-button>
+              <el-button
+                :icon="UploadFilled"
+                :loading="uploading"
+                :disabled="detecting || analyzing"
+              >
+                继续上传
+              </el-button>
+            </el-upload>
+            <el-button :icon="UploadFilled" :disabled="uploading" @click="resetWorkspace">更换照片</el-button>
+            <el-button type="danger" plain :icon="Delete" :disabled="uploading" @click="removeCurrent">删除</el-button>
           </div>
         </div>
       </section>
 
       <!-- 第 2 步：AI 识别结果、一句话操作与入库表单 -->
-      <section ref="resultPanel" class="panel result-panel">
+      <section class="panel result-panel">
         <div class="panel-head">
           <span class="panel-title"><em class="step">2</em>识别与入库</span>
           <el-button
@@ -1103,7 +1065,7 @@ onBeforeUnmount(discardUnsavedCrops)
             </el-form-item>
 
             <el-row :gutter="14">
-              <el-col :xs="24" :sm="12">
+              <el-col :span="12">
                 <el-form-item label="房间" prop="room_id">
                   <el-select
                     v-model="form.room_id"
@@ -1120,7 +1082,7 @@ onBeforeUnmount(discardUnsavedCrops)
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12">
+              <el-col :span="12">
                 <el-form-item label="容器">
                   <el-tree-select
                     v-model="form.container_id"
@@ -1138,7 +1100,7 @@ onBeforeUnmount(discardUnsavedCrops)
             </el-row>
 
             <el-row :gutter="14">
-              <el-col :xs="24" :sm="12">
+              <el-col :span="12">
                 <el-form-item label="分类">
                   <el-select
                     v-model="form.category_name"
@@ -1158,7 +1120,7 @@ onBeforeUnmount(discardUnsavedCrops)
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12">
+              <el-col :span="12">
                 <el-form-item label="标签">
                   <el-select
                     v-model="form.tag_names"
@@ -1182,7 +1144,7 @@ onBeforeUnmount(discardUnsavedCrops)
             </el-row>
 
             <el-row :gutter="14">
-              <el-col :xs="24" :sm="12">
+              <el-col :span="12">
                 <el-form-item label="色系">
                   <el-select
                     v-model="form.color_family"
@@ -1201,7 +1163,7 @@ onBeforeUnmount(discardUnsavedCrops)
                   </el-select>
                 </el-form-item>
               </el-col>
-              <el-col :xs="24" :sm="12">
+              <el-col :span="12">
                 <el-form-item label="数量">
                   <el-input-number v-model="form.quantity" :min="0" :max="999999" />
                 </el-form-item>
@@ -1507,10 +1469,6 @@ onBeforeUnmount(discardUnsavedCrops)
   color: var(--ink-2);
 }
 
-.mobile-only {
-  display: none;
-}
-
 .upload-text em {
   color: var(--brand);
   font-style: normal;
@@ -1518,22 +1476,6 @@ onBeforeUnmount(discardUnsavedCrops)
 }
 
 .upload-hint {
-  font-size: 11.5px;
-  color: var(--muted);
-}
-
-.camera-input {
-  display: none;
-}
-
-.camera-row {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-}
-
-.camera-hint {
   font-size: 11.5px;
   color: var(--muted);
 }
@@ -2143,90 +2085,5 @@ onBeforeUnmount(discardUnsavedCrops)
   padding: 6px 0 2px;
   font-size: 12.5px;
   color: var(--muted);
-}
-
-@media (max-width: 1024px) {
-  .recognize-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .upload-panel,
-  .result-panel {
-    min-height: 0;
-  }
-}
-
-@media (max-width: 640px) {
-  .similar-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  /* 图片按容器宽度等比缩放，避免大图把页面撑出横向滚动 */
-  .preview {
-    height: auto;
-    aspect-ratio: 4 / 3;
-    max-height: 58vh;
-  }
-  .preview-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .preview-actions :deep(.el-button) {
-    width: 100%;
-  }
-  .panel-head {
-    align-items: center;
-  }
-
-  /* 手机上先给拍照入口，相册选择压缩成一行，避免大块拖拽区占满首屏 */
-  .upload-choices {
-    gap: 10px;
-  }
-  .camera-row {
-    order: -1;
-  }
-  .camera-row :deep(.el-button) {
-    flex: 1;
-    margin-left: 0;
-  }
-  .camera-hint {
-    flex-basis: 100%;
-    text-align: center;
-  }
-  .uploader :deep(.el-upload-dragger) {
-    min-height: 0;
-    flex-direction: row;
-    gap: 8px;
-    padding: 12px 14px;
-  }
-  .upload-icon {
-    font-size: 20px;
-    margin-bottom: 0;
-  }
-  .upload-text {
-    font-size: 13px;
-  }
-  .drag-only,
-  .upload-hint {
-    display: none;
-  }
-  .mobile-only {
-    display: inline;
-  }
-  .detection-toolbar {
-    gap: 8px;
-  }
-  .detection-toolbar .el-select,
-  .detection-toolbar .el-tree-select {
-    flex: 1;
-    min-width: 140px;
-  }
-  .detection-toolbar .spacer {
-    display: none;
-  }
-  .detection-toolbar :deep(.el-button) {
-    width: 100%;
-  }
-  .detection-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
 }
 </style>

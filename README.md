@@ -1,6 +1,6 @@
 # 归位 · 智能收纳管理系统
 
-一个「房间 → 多级容器 → 物品」的家庭收纳管理系统。后端提供完整 REST API，并把所有数据操作注册为 LangChain 工具交给 DeepSeek 调用；前端是 Vue 3 + Element Plus 管理后台。前后端分离，API 可直接复用于后续 iOS 客户端。
+一个「房间 → 多级容器 → 物品」的家庭收纳管理系统。后端提供完整 REST API，并把所有数据操作注册为 LangChain 工具交给 DeepSeek 调用；桌面管理后台使用 Vue 3 和 Element Plus，iOS 客户端使用 SwiftUI。两个客户端直接使用同一套 API 和服务器数据。
 
 ## 功能
 
@@ -17,7 +17,8 @@
 - **以图找相似**：识图结果会立即与已有物品做本地描述匹配，按相似度展示「名称 / 分类 / 标签 / 描述」相近的物品，并在卡片上给出匹配原因，避免重复入库。
 - **多物品识别（可选）**：接入 YOLOE 开放词汇 + 实例分割模型，自动检测并精确抠出照片中的多件物品，逐件识别后一次性批量入库。
 - **图片管理**：独立的文件管理页，可按文件名、关联状态筛选，查看占用空间、预览大图、下载、单张或批量删除已上传的图片。
-- **管理后台**：概览统计、房间与容器树、物品筛选、分类/标签维护、AI 对话（Markdown 渲染、物品卡片、工具调用轨迹）、拍照识物、操作日志；支持手机浏览器访问与调用手机摄像头。
+- **桌面管理后台**使用固定分组侧栏、桌面筛选器和数据表格管理库存、图片、AI 提示词与操作日志。图片识物支持选择文件和拖拽上传。
+- **iOS 客户端**使用 SwiftUI 操作服务器中的库存和 AI 会话，从相机或相册添加物品照片。
 - **单管理员 + JWT**：管理员密码使用 werkzeug 加盐哈希存入数据库；登录后签发 Token，支持 `Authorization: Bearer`、`X-Auth-Token` 以及图片 URL 的 `?token=`。
 - **文件存储**：图片按 `YYYY/MM` 分目录保存，UUID 文件名，数据库只存相对路径；访问图片需要 Token。
 
@@ -28,7 +29,8 @@
 | 后端 | Python 3.11+、Flask 3、Flask-SQLAlchemy、SQLite、PyJWT、Pydantic 2、Pillow |
 | AI | LangChain Core、langchain-deepseek（ChatDeepSeek）、手写 tool-calling 循环 |
 | 视觉 | DeepSeek 多模态 `deepseek-flash`（OpenAI 兼容 `/chat/completions`） |
-| 前端 | Vue 3、Vite 6、Element Plus、Pinia、Vue Router、Axios、dayjs |
+| 桌面管理后台 | Vue 3、Vite 6、Element Plus、Pinia、Vue Router、Axios、dayjs |
+| iOS | iOS 26+、SwiftUI、Foundation URLSession |
 
 ## 目录结构
 
@@ -50,16 +52,23 @@ guiwei-server/
 │   ├── .env.example
 │   ├── requirements.txt
 │   └── run.py
-└── frontend/
-    ├── src/
-    │   ├── api/            # Axios 接口封装
-    │   ├── components/     # 物品表单等
-    │   ├── layouts/        # 后台框架
-    │   ├── stores/         # Pinia（登录态）
-    │   ├── views/          # 概览、房间、物品、AI、识图、日志...
-    │   └── utils/          # 日期、状态、图片 URL
-    ├── vite.config.js      # 开发代理 /api → 127.0.0.1:5555
-    └── package.json
+├── frontend/
+│   ├── src/
+│   │   ├── api/            # Axios 接口封装
+│   │   ├── components/     # 物品表单等
+│   │   ├── layouts/        # 桌面后台框架
+│   │   ├── stores/         # Pinia（登录态）
+│   │   ├── views/          # 概览、房间、物品、AI、识图、日志
+│   │   └── utils/          # 日期、状态、图片处理
+│   ├── vite.config.js      # 开发代理 /api → 127.0.0.1:5555
+│   └── package.json
+└── guiwei-ios/
+    ├── GuiWei.xcodeproj
+    └── GuiWei/
+        ├── App/            # SwiftUI 应用入口和导航
+        ├── Core/           # 网络、认证和数据格式化
+        ├── Features/       # 按功能组织的页面、模型和工作流
+        └── Shared/         # 共用视图组件和样式
 ```
 
 ## 快速开始
@@ -73,7 +82,7 @@ guiwei-server/
 | Windows | 双击 `start-backend.bat` | 双击 `start-frontend.bat` |
 | macOS / Linux / Git Bash | `./start-backend.sh` | `./start-frontend.sh` |
 
-两个终端分别运行后端与前端，然后打开 `http://localhost:5173`。首次使用 Shell 脚本前可执行 `chmod +x start-*.sh`。手机访问方式见下文「手机访问与拍照」。
+两个终端分别运行后端与前端，然后打开 `http://localhost:5173`。首次使用 Shell 脚本前可执行 `chmod +x start-*.sh`。iPhone 的配置见下文「iOS 客户端」。
 
 ### 1. 后端（手动）
 
@@ -95,7 +104,7 @@ pip install -r requirements.txt
 python run.py
 ```
 
-默认监听 `0.0.0.0:5555`（同一局域网内的手机也能访问），本机使用 `http://127.0.0.1:5555`。首次启动会自动建表，并按 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 创建管理员。仓库中若已存在本地生成的 `backend/.env`，默认账号为 `admin / admin123456`（仅用于本地开发，请登录后立即在右上角修改密码，或改 `.env` 后重新初始化）。
+使用 `.env.example` 启动时，服务监听 `0.0.0.0:5555`，本机可访问 `http://127.0.0.1:5555`。首次启动会自动建表，并按 `ADMIN_USERNAME` / `ADMIN_PASSWORD` 创建管理员。模板的默认账号为 `admin`，默认密码为 `admin123456`。已有数据库使用其中保存的管理员密码。
 
 可选：写入演示数据（仅空库可用）。
 
@@ -113,22 +122,13 @@ npm run dev
 
 打开 `http://localhost:5173`，使用管理员账号登录。Vite 会把 `/api` 代理到 `http://127.0.0.1:5555`。
 
-### 3. 手机访问与拍照
+### 3. iOS 客户端
 
-后端与 Vite 开发服务器默认监听 `0.0.0.0`，手机与电脑连接同一 Wi-Fi 即可访问：
+1. 启动 Flask 后端，然后在 Xcode 打开 `guiwei-ios/GuiWei.xcodeproj`，选择 `GuiWei` scheme 运行。
+2. 真机与服务器连接同一 Wi-Fi，后端的 `HOST` 设为 `0.0.0.0`。App 会直接连接 `wttchs-macbook-pro.local:5555`，模拟器会连接本机 `127.0.0.1:5555`。
+3. 登录后使用底部的「首页」「收纳」「拍照」「助手」和「搜索」。每个标签页有自己的返回路径。在「收纳」可浏览房间和容器，在「拍照」可选识别模式、拍照或从相册导入。
 
-1. 分别启动后端与前端。手机只需访问前端 `5173` 端口，`/api` 会由 Vite 代理到后端。
-2. 查看电脑的局域网 IP：
-   - Windows：`ipconfig`，找到「无线局域网适配器 WLAN」下的 IPv4 地址
-   - macOS：`ipconfig getifaddr en0`
-   - Linux：`hostname -I`
-3. 手机浏览器打开 `http://<电脑IP>:5173`，用管理员账号登录。Vite 启动时也会打印 `Network:` 地址。
-4. 拍照入口：
-   - 「拍照识物」页点击「拍照」，手机会直接打开后置摄像头，拍完自动上传；已有照片时可点「重拍」。
-   - 新增 / 编辑物品时，在照片区域点击「拍照」，现场拍摄后照片会随物品一起保存。
-5. 手机打不开时：确认在同一局域网；Windows 防火墙允许 Node.js / Python（或放行 `5173`、`5555` 端口）；关闭路由器的访客网络 / AP 隔离。
-
-安全提示：监听 `0.0.0.0` 适合家庭局域网调试，不要把 `5173` / `5555` 直接映射到公网。生产环境请使用 HTTPS、设置 `FLASK_DEBUG=false`，并修改默认密码与密钥。
+支持面容 ID 的 iPhone 可在首次密码登录后，从首页右上角的「账户与设置」选择「启用面容 ID」。App 退到后台或选择「锁定归位」后，可在登录页点「面容 ID 登录」。会话过期时需重新输入账号密码，主动退出登录会清除这台设备上的面容 ID 登录会话。
 
 ### 4. 验证
 
@@ -179,6 +179,20 @@ DEEPSEEK_MODEL=deepseek-flash
 
 重启后端后，后台「AI 收纳助手」即可使用。默认系统提示词要求模型：只通过工具操作、名称不唯一时先询问、删除操作必须显式 `confirm=true`、优先用 `move_item` 处理「把某物放到某处」、创建物品时只补全有依据的分类/标签/色系。提示词可在后台「AI 提示词」页直接编辑，见下文。
 
+### AI 语音输入（可选）
+
+桌面后台和 iOS 的「助手」都能直接发送语音指令。点麦克风开始录音，再点「结束并发送」，每段最多 60 秒。归位服务器在本机用 faster-whisper 转写，然后在当前会话处理这条消息。识别出的文字和助手回复会出现在聊天里。DeepSeek 收到转写文字，录音不会进入会话或图片库。
+
+在运行归位后端的 Mac mini 上进入项目目录，使用后端已有的 Python 环境安装语音依赖，然后重启服务：
+
+```bash
+backend/.venv/bin/python -m pip install -r backend/requirements-voice.txt
+```
+
+默认使用 `small` 多语种模型并优先识别普通话。可在 `backend/.env` 设置 `WHISPER_LANGUAGE=auto` 自动检测语言，或设置 `WHISPER_MODEL=base` 降低机器负载。首次识别会下载模型，默认存储在 `backend/weights/whisper`，也可用 `WHISPER_CACHE_DIR` 指定位置。若服务器无法访问模型仓库，可以把已有的 CTranslate2 Whisper 模型目录填写到 `WHISPER_MODEL`。
+
+Mac mini 上可通过 `localhost` 打开管理后台并允许浏览器访问麦克风。从其他电脑远程打开后台时，通过 HTTPS 使用网页麦克风。
+
 ### 拍照识图
 
 DeepSeek 的 `deepseek-flash` 已支持图片输入，默认复用对话配置，无需额外设置：
@@ -204,7 +218,7 @@ VISION_MODEL=模型名称
 
 ### 多物品识别（可选）
 
-拍照识物页的「多物品识别」会把一张照片里的多件物品分别检测、裁切，再逐件交给视觉模型识别，勾选后可以一次批量入库。拍照入口分为「拍单件」和「拍多件」：单件自动压缩到 480p 以节省流量；多件保留原图，保证切出来的小图足够清晰。
+「多物品识别」会检测并裁切一张照片中的多件物品，逐件交给视觉模型识别，选择后可以批量入库。桌面后台在「图片识物」页选择单物品或多物品识别后上传，iOS 可直接拍照或从相册选择。多物品识别保留大图供检测和裁切。
 
 安装可选依赖（会一并安装 `ultralytics` 与 CPU 版 `torch`）：
 
@@ -465,22 +479,24 @@ python -m pytest -q
 
 测试使用临时 SQLite 与临时上传目录，不会污染开发数据。覆盖认证、房间/容器/物品 CRUD、色系属性、照片上传与主图切换、图片库分页与批量删除、AI 工具调用、AI 对话循环、token 统计与会话管理、提示词编辑与恢复默认、识图结果解析与色系归一化、识图后的相似物品匹配等。
 
-## iOS 迁移说明
+## CodeGraph
 
-后端是 API-first 的，iOS 端只需要：
+安装 CodeGraph CLI 后，在新检出的仓库根目录初始化整仓及三个子项目的索引。
 
-1. `POST /api/auth/login` 获取 JWT，后续请求带 `Authorization: Bearer`。
-2. 使用与后台完全相同的 JSON 接口；字段命名已统一为 snake_case。
-3. 图片展示使用 `/api/photos/<id>/file?token=<token>`（或自行带 Header 下载）。
-4. 拍照上传使用 multipart `file`，可选 `item_id`；识图调用 `POST /api/photos/<id>/analyze`，响应中的 `similar_items` 可直接用于「是否已有类似物品」的提示，也可稍后调用 `POST /api/photos/<id>/similar` 重新匹配。
-5. AI 对话调用 `POST /api/ai/chat`，保存返回的 `session_id` 即可继续上下文；响应中的 `usage` / `session_usage` 可直接展示 token 消耗，会话列表与删除使用 `/api/ai/sessions`；提示词读取与编辑使用 `/api/ai/prompts`。
+```bash
+for directory in . backend frontend guiwei-ios; do
+  (cd "$directory" && codegraph init --yes) || break
+done
+```
+
+从仓库根目录启动 Codex 时，`.codex/config.toml` 注册的 CodeGraph MCP 默认检索整仓。可在工具参数 `projectPath` 中传入子项目的绝对路径，检索对应的独立索引。
 
 ## 常见问题
 
 - **AI 对话返回 503**：未配置 `DEEPSEEK_API_KEY`。
 - **识图返回 503**：未配置 `DEEPSEEK_API_KEY`，且 `VISION_API_KEY` 也为空。`deepseek-flash` 已支持图片，通常只需填写 DeepSeek 密钥。
 - **上传返回 413**：图片超过 `MAX_UPLOAD_MB`。
-- **iPhone 照片上传失败**：目前仅支持 JPG / PNG / WEBP / GIF。请直接用系统相机拍照（通常输出 JPEG），或在「设置 → 相机 → 格式」中选择「兼容性最佳」；HEIC 照片需先转换为 JPG。
+- **桌面后台**支持上传 JPG、PNG、WEBP 和 GIF。上传 HEIC 前需转换格式。
 - **图片打不开**：图片接口需要 Token，确认 URL 带 `?token=` 或请求头。
 - **忘记管理员密码**：在 backend 目录执行 `python -m flask --app run.py reset-password --username admin --password 新密码`。
 - **没有管理员账号**：执行 `python -m flask --app run.py create-admin --username admin --password 新密码`，或在 `.env` 设置后重启。

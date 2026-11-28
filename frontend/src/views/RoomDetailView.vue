@@ -744,13 +744,4 @@ onMounted(loadAll)
 :deep(.el-tree-node.is-current > .el-tree-node__content) {
   background: var(--brand-soft);
 }
-
-@media (max-width: 1000px) {
-  .detail-layout {
-    grid-template-columns: 1fr;
-  }
-  .tree-panel {
-    position: static;
-  }
-}
 </style>

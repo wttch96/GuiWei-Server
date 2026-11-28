@@ -8,9 +8,16 @@ venv/
 .coverage
 htmlcov/
 
-# 环境变量与数据库
+# 本机环境变量、凭据与数据库
 .env
-backend/.env
+.env.*
+!.env.example
+*.key
+*.pem
+*.p8
+*.p12
+*.pfx
+*.mobileprovision
 *.db
 *.sqlite3
 backend/instance/
@@ -25,6 +32,8 @@ npm-debug.log*
 pnpm-debug.log*
 
 # 编辑器 / 系统
+.codex/
+.codegraph/
 .idea/
 .vscode/
 .DS_Store
@@ -33,3 +42,8 @@ Thumbs.db
 # 临时文件
 *.log
 tmp/
+
+# Xcode
+DerivedData/
+xcuserdata/
+*.xcuserstate

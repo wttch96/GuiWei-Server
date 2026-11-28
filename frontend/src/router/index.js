@@ -23,7 +23,7 @@ const routes = [
         path: 'rooms',
         name: 'rooms',
         component: () => import('../views/RoomsView.vue'),
-        meta: { title: '房间管理' },
+        meta: { title: '房间与容器' },
       },
       {
         path: 'rooms/:id',
@@ -65,7 +65,7 @@ const routes = [
         path: 'recognize',
         name: 'recognize',
         component: () => import('../views/PhotoRecognizeView.vue'),
-        meta: { title: '拍照识物' },
+        meta: { title: '图片识物' },
       },
       {
         path: 'photos',

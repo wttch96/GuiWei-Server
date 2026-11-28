@@ -250,25 +250,4 @@ onMounted(load)
 .prompt-actions :deep(.el-button) {
   margin-left: 0;
 }
-
-@media (max-width: 640px) {
-  .prompt-head {
-    flex-direction: column;
-    gap: 10px;
-  }
-  .prompt-tags {
-    justify-content: flex-start;
-  }
-  .prompt-foot {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  .prompt-actions {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
-  .prompt-actions :deep(.el-button) {
-    width: 100%;
-  }
-}
 </style>

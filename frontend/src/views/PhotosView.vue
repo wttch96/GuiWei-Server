@@ -450,14 +450,4 @@ onMounted(load)
 .empty-icon {
   color: var(--brand);
 }
-
-@media (max-width: 640px) {
-  .photo-grid {
-    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-    gap: 10px;
-  }
-  .stats-panel {
-    gap: 20px;
-  }
-}
 </style>

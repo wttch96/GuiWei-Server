@@ -25,6 +25,7 @@ request.interceptors.response.use(
     return payload
   },
   (error) => {
+    if (axios.isCancel(error)) return Promise.reject(error)
     const status = error.response?.status
     const message =
       error.response?.data?.message || error.message || '网络异常，请稍后重试'

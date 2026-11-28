@@ -27,7 +27,7 @@ def chat_configured() -> bool:
 
 
 def status() -> dict:
-    from app.services import detection_service
+    from app.services import detection_service, speech_service
 
     cfg = current_app.config
     return {
@@ -37,6 +37,7 @@ def status() -> dict:
         "max_iterations": cfg.get("AI_MAX_ITERATIONS"),
         "vision": vision_service.status(),
         "detection": detection_service.status(),
+        "speech": speech_service.status(),
     }
 
 

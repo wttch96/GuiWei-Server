@@ -181,18 +181,16 @@ watch(
           placeholder="搜索名称、描述、分类、标签、色系"
           :prefix-icon="Search"
           clearable
-          style="width: 260px"
           @keyup.enter="search"
           @clear="search"
         />
-        <el-select v-model="filters.room_id" placeholder="全部房间" clearable style="width: 140px">
+        <el-select v-model="filters.room_id" placeholder="全部房间" clearable>
           <el-option v-for="room in rooms" :key="room.id" :label="room.name" :value="room.id" />
         </el-select>
         <el-select
           v-model="filters.category_id"
           placeholder="全部分类"
           clearable
-          style="width: 140px"
         >
           <el-option
             v-for="category in categories"
@@ -201,10 +199,10 @@ watch(
             :value="category.id"
           />
         </el-select>
-        <el-select v-model="filters.tag_id" placeholder="全部标签" clearable style="width: 130px">
+        <el-select v-model="filters.tag_id" placeholder="全部标签" clearable>
           <el-option v-for="tag in tags" :key="tag.id" :label="tag.name" :value="tag.id" />
         </el-select>
-        <el-select v-model="filters.status" placeholder="全部状态" clearable style="width: 120px">
+        <el-select v-model="filters.status" placeholder="全部状态" clearable>
           <el-option
             v-for="status in STATUS_OPTIONS"
             :key="status.value"
@@ -216,7 +214,6 @@ watch(
           v-model="filters.color_family"
           placeholder="全部色系"
           clearable
-          style="width: 120px"
         >
           <el-option
             v-for="color in COLOR_FAMILIES"
@@ -232,7 +229,7 @@ watch(
 
     <section class="panel panel--flush">
       <el-table v-loading="loading" :data="items" style="width: 100%">
-        <el-table-column label="物品" min-width="260">
+        <el-table-column label="物品" min-width="200">
           <template #default="{ row }">
             <div class="item-cell">
               <div class="item-thumb">
@@ -246,24 +243,24 @@ watch(
             </div>
           </template>
         </el-table-column>
-        <el-table-column label="位置" min-width="190">
+        <el-table-column label="位置" min-width="140">
           <template #default="{ row }">
             <span class="muted">{{ row.location_path }}</span>
           </template>
         </el-table-column>
-        <el-table-column label="分类" width="120">
+        <el-table-column label="分类" width="100">
           <template #default="{ row }">
             <span v-if="row.category" class="soft-tag">{{ row.category.name }}</span>
             <span v-else class="muted">未分类</span>
           </template>
         </el-table-column>
-        <el-table-column label="色系" width="90">
+        <el-table-column label="色系" width="72">
           <template #default="{ row }">
             <span v-if="row.color_family" class="soft-tag">{{ row.color_family }}</span>
             <span v-else class="muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="过期时间" width="140">
+        <el-table-column label="过期时间" width="112">
           <template #default="{ row }">
             <template v-if="row.expiry_date">
               <span :class="{ expired: isExpired(row.expiry_date) }">
@@ -282,7 +279,7 @@ watch(
             <span v-else class="muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="标签" min-width="160">
+        <el-table-column label="标签" min-width="130">
           <template #default="{ row }">
             <el-tag
               v-for="tag in row.tags"
@@ -296,19 +293,19 @@ watch(
             <span v-if="!row.tags.length" class="muted">—</span>
           </template>
         </el-table-column>
-        <el-table-column label="数量" width="90" align="center">
+        <el-table-column label="数量" width="70" align="center">
           <template #default="{ row }">{{ row.quantity }} {{ row.unit }}</template>
         </el-table-column>
-        <el-table-column label="状态" width="90">
+        <el-table-column label="状态" width="76">
           <template #default="{ row }">
             <el-tag size="small" :type="statusInfo(row.status).type" effect="light">
               {{ statusInfo(row.status).label }}
             </el-tag>
           </template>
         </el-table-column>
-        <el-table-column label="更新于" width="140">
+        <el-table-column label="更新于" width="128">
           <template #default="{ row }">
-            <span class="muted">{{ formatDate(row.updated_at) }}</span>
+            <span class="muted mono time-cell">{{ formatDate(row.updated_at) }}</span>
           </template>
         </el-table-column>
         <el-table-column label="操作" width="110" fixed="right">
@@ -345,6 +342,20 @@ watch(
 <style scoped>
 .filter-panel {
   padding: 16px 20px;
+}
+
+.filter-panel .toolbar {
+  display: grid;
+  grid-template-columns: minmax(145px, 1.8fr) repeat(5, minmax(84px, 1fr)) max-content max-content;
+  gap: 8px;
+}
+
+.filter-panel :deep(.el-select) {
+  width: 100%;
+}
+
+.time-cell {
+  white-space: nowrap;
 }
 
 .pager {

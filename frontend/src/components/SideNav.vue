@@ -1,6 +1,6 @@
 <script setup>
 import { computed } from 'vue'
-import { useRoute, useRouter } from 'vue-router'
+import { useRoute } from 'vue-router'
 import {
   Box,
   Camera,
@@ -17,66 +17,67 @@ import {
 defineProps({
   collapsed: { type: Boolean, default: false },
 })
-const emit = defineEmits(['navigate'])
 
 const route = useRoute()
-const router = useRouter()
-
-const menus = [
-  { path: '/dashboard', title: '收纳概览', icon: DataBoard },
-  { path: '/rooms', title: '房间与容器', icon: House },
-  { path: '/items', title: '物品管理', icon: Box },
-  { path: '/categories', title: '物品分类', icon: Collection },
-  { path: '/tags', title: '标签管理', icon: PriceTag },
-  { path: '/recognize', title: '拍照识物', icon: Camera },
-  { path: '/photos', title: '图片管理', icon: Picture },
-  { path: '/ai', title: 'AI 收纳助手', icon: MagicStick },
-  { path: '/ai/prompts', title: 'AI 提示词', icon: EditPen },
-  { path: '/logs', title: '操作日志', icon: Document },
+const groups = [
+  {
+    title: '库存管理',
+    entries: [
+      { path: '/dashboard', title: '收纳概览', icon: DataBoard },
+      { path: '/rooms', title: '房间与容器', icon: House },
+      { path: '/items', title: '物品管理', icon: Box },
+      { path: '/categories', title: '物品分类', icon: Collection },
+      { path: '/tags', title: '标签管理', icon: PriceTag },
+    ],
+  },
+  {
+    title: '识图与助手',
+    entries: [
+      { path: '/recognize', title: '图片识物', icon: Camera },
+      { path: '/photos', title: '图片管理', icon: Picture },
+      { path: '/ai', title: 'AI 收纳助手', icon: MagicStick },
+    ],
+  },
+  {
+    title: '系统管理',
+    entries: [
+      { path: '/ai/prompts', title: 'AI 提示词', icon: EditPen },
+      { path: '/logs', title: '操作日志', icon: Document },
+    ],
+  },
 ]
-
-const activeMenu = computed(() =>
-  route.path.startsWith('/rooms') ? '/rooms' : route.path,
-)
-
-function go(path) {
-  router.push(path)
-  emit('navigate')
-}
+const activeMenu = computed(() => route.path.startsWith('/rooms/') ? '/rooms' : route.path)
 </script>
 
 <template>
-  <div class="side-nav">
-    <div class="brand" @click="go('/dashboard')">
-      <div class="brand-mark"><el-icon :size="20"><Box /></el-icon></div>
-      <div v-show="!collapsed" class="brand-text">
+  <nav class="side-nav" :class="{ collapsed }" aria-label="后台导航">
+    <RouterLink class="brand" to="/dashboard" aria-label="归位管理后台">
+      <span class="brand-mark"><el-icon :size="21"><Box /></el-icon></span>
+      <span v-if="!collapsed" class="brand-text">
         <strong>归位</strong>
-        <span>GUIWEI</span>
+        <span>管理后台</span>
+      </span>
+    </RouterLink>
+
+    <div class="nav">
+      <div v-for="group in groups" :key="group.title" class="nav-group">
+        <div v-if="!collapsed" class="nav-label">{{ group.title }}</div>
+        <RouterLink
+          v-for="entry in group.entries"
+          :key="entry.path"
+          :to="entry.path"
+          class="nav-link"
+          :class="{ active: activeMenu === entry.path }"
+          :aria-current="activeMenu === entry.path ? 'page' : undefined"
+          :aria-label="entry.title"
+          :title="collapsed ? entry.title : undefined"
+        >
+          <el-icon><component :is="entry.icon" /></el-icon>
+          <span v-if="!collapsed">{{ entry.title }}</span>
+        </RouterLink>
       </div>
     </div>
-
-    <el-menu
-      :default-active="activeMenu"
-      :collapse="collapsed"
-      :collapse-transition="false"
-      router
-      class="nav"
-      background-color="transparent"
-      text-color="#a9c2bb"
-      active-text-color="#ffffff"
-      @select="emit('navigate')"
-    >
-      <el-menu-item v-for="menu in menus" :key="menu.path" :index="menu.path">
-        <el-icon><component :is="menu.icon" /></el-icon>
-        <template #title>{{ menu.title }}</template>
-      </el-menu-item>
-    </el-menu>
-
-    <div v-show="!collapsed" class="aside-foot">
-      <span class="dot" />
-      <span>DeepSeek 驱动 · 全操作可对话</span>
-    </div>
-  </div>
+  </nav>
 </template>
 
 <style scoped>
@@ -84,106 +85,114 @@ function go(path) {
   height: 100%;
   display: flex;
   flex-direction: column;
-  background: #14332c;
+  background: var(--sidebar);
   overflow: hidden;
 }
 
 .brand {
-  height: 66px;
+  height: 60px;
   display: flex;
   align-items: center;
   gap: 11px;
   padding: 0 18px;
-  cursor: pointer;
   flex: none;
+  border-bottom: 1px solid #ffffff15;
 }
 
 .brand-mark {
   width: 36px;
   height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #4f9d8b, #2f7d6d);
+  border-radius: 9px;
+  background: var(--brand);
   color: #fff;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+  display: grid;
+  place-items: center;
   flex: none;
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.25);
 }
 
 .brand-text {
   display: flex;
-  flex-direction: column;
-  line-height: 1.1;
-  color: #fff;
+  align-items: baseline;
+  gap: 10px;
+  white-space: nowrap;
+  color: #95aca5;
+  font-size: 11px;
 }
 
 .brand-text strong {
-  font-size: 17px;
+  color: #fff;
+  font-size: 18px;
   letter-spacing: 0.08em;
 }
 
-.brand-text span {
-  font-size: 9px;
-  letter-spacing: 0.32em;
-  color: #8fb3a9;
-  margin-top: 4px;
-}
-
 .nav {
-  border-right: none;
-  padding: 6px 10px;
-  flex: 1;
+  padding: 12px 12px 18px;
   overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #4b645e transparent;
 }
 
-.nav :deep(.el-menu-item) {
-  height: 46px;
-  border-radius: 10px;
-  margin-bottom: 4px;
-  font-size: 13.5px;
+.nav-group + .nav-group {
+  margin-top: 20px;
 }
 
-.nav :deep(.el-menu-item:hover) {
-  background: rgba(255, 255, 255, 0.06);
+.nav-label {
+  padding: 6px 11px 8px;
+  color: #93aaa3;
+  font-size: 11px;
+  letter-spacing: 0.05em;
+  white-space: nowrap;
 }
 
-.nav :deep(.el-menu-item.is-active) {
-  background: rgba(255, 255, 255, 0.12);
-  font-weight: 600;
+.nav-link {
   position: relative;
-}
-
-.nav :deep(.el-menu-item.is-active)::before {
-  content: '';
-  position: absolute;
-  left: -10px;
-  top: 13px;
-  bottom: 13px;
-  width: 3px;
-  border-radius: 0 3px 3px 0;
-  background: #63b3a0;
-}
-
-.nav :deep(.el-menu--collapse .el-menu-item) {
-  justify-content: center;
-  padding: 0 !important;
-}
-
-.aside-foot {
-  flex: none;
-  padding: 16px 18px 20px;
-  font-size: 11.5px;
-  color: #7fa399;
   display: flex;
   align-items: center;
-  gap: 8px;
-  border-top: 1px solid rgba(255, 255, 255, 0.06);
-  margin: 0 12px;
+  gap: 10px;
+  height: 38px;
+  padding: 0 10px;
+  margin: 2px 0;
+  border: 1px solid transparent;
+  border-radius: 7px;
+  color: #c1d0cb;
+  font-size: 13px;
+  white-space: nowrap;
 }
 
-.aside-foot .dot {
-  background: #5ec2a8;
-  box-shadow: 0 0 0 4px rgba(94, 194, 168, 0.12);
+.nav-link .el-icon {
+  font-size: 17px;
+  flex: none;
+}
+
+.nav-link:hover {
+  color: #fff;
+  background: #ffffff0b;
+}
+
+.nav-link.active {
+  color: #edf9f5;
+  border-color: #54877866;
+  background: #2c4b42;
+  font-weight: 600;
+}
+
+.nav-link.active .el-icon {
+  color: #8bd2bd;
+}
+
+.collapsed .brand {
+  padding: 0;
+  justify-content: center;
+}
+
+.collapsed .nav-link {
+  padding: 0;
+  justify-content: center;
+}
+
+.collapsed .nav-group + .nav-group {
+  padding-top: 12px;
+  margin-top: 12px;
+  border-top: 1px solid #ffffff15;
 }
 </style>
