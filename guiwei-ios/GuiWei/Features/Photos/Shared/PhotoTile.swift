@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PhotoTile: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     let photo: Photo?
     var fit: ContentMode = .fill
@@ -14,8 +15,8 @@ struct PhotoTile: View {
                     Image(uiImage: image).resizable().aspectRatio(contentMode: fit)
                 } else {
                     ZStack {
-                        Color.guiWei.opacity(0.09)
-                        Image(systemName: "photo").foregroundStyle(Color.guiWei)
+                        palette.accent.opacity(0.09)
+                        Image(systemName: "photo").foregroundStyle(palette.accent)
                     }
                 }
             }

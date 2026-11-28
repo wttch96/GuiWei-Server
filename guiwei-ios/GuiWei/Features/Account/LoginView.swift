@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LoginView: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @Environment(\.scenePhase) private var scenePhase
     @State private var username = ""
@@ -16,9 +17,9 @@ struct LoginView: View {
                 VStack(spacing: 12) {
                     Image(systemName: "shippingbox")
                         .font(.largeTitle.weight(.medium))
-                        .foregroundStyle(.white)
+                        .foregroundStyle(palette.onAccent)
                         .padding(16)
-                        .background(Color.guiWei, in: .rect(cornerRadius: 17))
+                        .background(palette.accent, in: .rect(cornerRadius: 17))
                         .accessibilityHidden(true)
                     Text("登录归位").font(.largeTitle.bold()).accessibilityAddTraits(.isHeader)
                 }
@@ -59,7 +60,7 @@ struct LoginView: View {
                 authenticate { try await api.unlockWithFaceID() }
             } label: {
                 Group {
-                    if busy { ProgressView().tint(.white) }
+                    if busy { ProgressView().tint(palette.onAccent) }
                     else { Label("面容 ID 登录", systemImage: "faceid") }
                 }
                 .frame(maxWidth: .infinity)
@@ -90,7 +91,7 @@ struct LoginView: View {
             }
             Button(action: signIn) {
                 Group {
-                    if busy { ProgressView().tint(.white) }
+                    if busy { ProgressView().tint(palette.onAccent) }
                     else { Text("登录").font(.headline) }
                 }
                 .frame(maxWidth: .infinity)

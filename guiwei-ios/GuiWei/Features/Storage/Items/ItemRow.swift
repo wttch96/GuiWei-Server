@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ItemRow: View {
+    @Environment(\.guiWeiPalette) private var palette
     let item: Item
 
     var body: some View {
@@ -18,7 +19,7 @@ struct ItemRow: View {
             }
             Spacer()
             VStack(alignment: .trailing, spacing: 4) {
-                StatusPill(title: item.statusLabel, color: item.status == "lent" ? .orange : .guiWei)
+                StatusPill(title: item.statusLabel, color: item.status == "lent" ? .orange : palette.accent)
                 Text("\(item.quantity) \(item.unit)").font(.caption).foregroundStyle(.secondary)
             }
         }

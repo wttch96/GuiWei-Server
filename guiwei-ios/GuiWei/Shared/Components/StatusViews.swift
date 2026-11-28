@@ -2,9 +2,11 @@ import SwiftUI
 
 struct StatusPill: View {
     let title: String
-    var color: Color = .guiWei
+    @Environment(\.guiWeiPalette) private var palette
+    var color: Color? = nil
 
     var body: some View {
+        let color = self.color ?? palette.accent
         Text(title)
             .font(.caption.weight(.medium))
             .foregroundStyle(color)
@@ -16,9 +18,11 @@ struct StatusPill: View {
 
 struct TintIcon: View {
     let name: String
-    var color: Color = .guiWei
+    @Environment(\.guiWeiPalette) private var palette
+    var color: Color? = nil
 
     var body: some View {
+        let color = self.color ?? palette.accent
         Image(systemName: name)
             .font(.system(size: 17, weight: .medium))
             .foregroundStyle(color)

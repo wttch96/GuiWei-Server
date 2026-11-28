@@ -2,6 +2,7 @@ import AVFoundation
 import SwiftUI
 
 struct ChatView: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @Environment(\.scenePhase) private var scenePhase
     @State private var status: AIStatus?
@@ -58,7 +59,7 @@ struct ChatView: View {
                                     }.padding(11)
                                 }
                                 .buttonStyle(.plain)
-                                .background(Color.guiWei.opacity(0.10), in: .rect(cornerRadius: 10))
+                                .background(palette.accent.opacity(0.10), in: .rect(cornerRadius: 10))
                                 .disabled(status?.chatConfigured == false || voice.phase != .idle)
                             }
                         }
@@ -155,7 +156,7 @@ struct ChatView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(voice.phase == .recording ? Color.red : Color.guiWei)
+                .foregroundStyle(voice.phase == .recording ? Color.red : palette.accent)
                 .accessibilityLabel(voice.phase == .recording ? "结束录音并发送" : "语音输入")
                 .disabled(sending || loading || voice.phase == .requesting || voice.phase == .sending || status?.chatConfigured == false)
                 TextField("试试「找一下电视遥控器」", text: $input, axis: .vertical)
@@ -169,7 +170,7 @@ struct ChatView: View {
                         .frame(minWidth: 44, minHeight: 44)
                 }
                 .buttonStyle(.plain)
-                .foregroundStyle(Color.guiWei)
+                .foregroundStyle(palette.accent)
                 .accessibilityLabel("发送")
                 .disabled(sending || loading || voice.phase != .idle || status?.chatConfigured == false || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }

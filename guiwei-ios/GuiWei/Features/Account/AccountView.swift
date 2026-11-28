@@ -13,6 +13,7 @@ struct AccountView: View {
                 Label(api.username, systemImage: "person.crop.circle")
                     .font(.headline)
             }
+            AppearanceSettings()
             Section("账号安全") {
                 Button("修改密码", systemImage: "lock") { showPassword = true }
                 if !api.canUnlockWithFaceID {

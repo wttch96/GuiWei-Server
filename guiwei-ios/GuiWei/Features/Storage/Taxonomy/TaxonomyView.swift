@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct TaxonomyView: View {
+    @Environment(\.guiWeiPalette) private var palette
     enum Kind { case category, tag }
 
     @Environment(GuiWeiAPI.self) private var api
@@ -39,7 +40,7 @@ struct TaxonomyView: View {
                     Button("删除\(title)", systemImage: "trash", role: .destructive) { deletion = row }
                 }
                 .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                    Button("编辑", systemImage: "pencil") { edit(row) }.tint(.guiWei)
+                    Button("编辑", systemImage: "pencil") { edit(row) }.tint(palette.accent)
                 }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     Button("删除", systemImage: "trash", role: .destructive) { deletion = row }

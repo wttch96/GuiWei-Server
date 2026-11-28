@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RoomsView: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @State private var rooms: [Room] = []
     @State private var loading = true
@@ -16,7 +17,7 @@ struct RoomsView: View {
                         if api.isAdmin { Button("删除", systemImage: "trash", role: .destructive) { deletion = room } }
                     }
                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                        if api.isAdmin { Button("编辑", systemImage: "pencil") { editor = .room(room) }.tint(.guiWei) }
+                        if api.isAdmin { Button("编辑", systemImage: "pencil") { editor = .room(room) }.tint(palette.accent) }
                     }
                     .contextMenu {
                         if api.isAdmin {

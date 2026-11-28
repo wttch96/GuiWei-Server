@@ -2,6 +2,8 @@ import SwiftUI
 
 @main
 struct GuiWeiApp: App {
+    @AppStorage("guiwei.appearance") private var appearance = GuiWeiAppearance.system
+    @AppStorage("guiwei.palette") private var palette = GuiWeiPalette.jade
     @State private var api = GuiWeiAPI()
     @Environment(\.scenePhase) private var scenePhase
 
@@ -17,7 +19,9 @@ struct GuiWeiApp: App {
             }
             .apiNotice()
             .environment(api)
-            .tint(.guiWei)
+            .environment(\.guiWeiPalette, palette)
+            .tint(palette.accent)
+            .preferredColorScheme(appearance.scheme)
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background { api.lock() }
             }

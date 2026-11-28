@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RecognitionPhotoSection: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @Binding var batch: [Photo]
     let photo: Photo?
@@ -29,7 +30,7 @@ struct RecognitionPhotoSection: View {
                                         .frame(width: 58, height: 58)
                                         .clipShape(.rect(cornerRadius: 8))
                                         .overlay(RoundedRectangle(cornerRadius: 8).stroke(
-                                            row.id == photo.id ? Color.guiWei : .clear, lineWidth: 2
+                                            row.id == photo.id ? palette.accent : .clear, lineWidth: 2
                                         ))
                                 }
                                 .buttonStyle(.plain)

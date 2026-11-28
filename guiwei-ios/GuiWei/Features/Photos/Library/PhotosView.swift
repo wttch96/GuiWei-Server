@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct PhotosView: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @State private var query = ""
     @State private var status = "all"
@@ -40,7 +41,7 @@ struct PhotosView: View {
                             Button { toggle(photo.id) } label: {
                                 HStack(spacing: 10) {
                                     Image(systemName: selection.contains(photo.id) ? "checkmark.circle.fill" : "circle")
-                                        .foregroundStyle(Color.guiWei)
+                                        .foregroundStyle(palette.accent)
                                     photoRow(photo)
                                 }
                                 .foregroundStyle(.primary)
@@ -118,7 +119,7 @@ struct PhotosView: View {
                 Text("\(photo.width) × \(photo.height) · \(fileSize(photo.size))")
                     .font(.caption).foregroundStyle(.secondary)
                 Text(photo.itemName ?? (photo.itemId.map { "物品 #\($0)" } ?? "未关联"))
-                    .font(.caption).foregroundStyle(photo.itemId == nil ? Color.secondary : .guiWei)
+                    .font(.caption).foregroundStyle(photo.itemId == nil ? Color.secondary : palette.accent)
             }
         }
     }

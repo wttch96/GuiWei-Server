@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct SimilarItemsSection: View {
+    @Environment(\.guiWeiPalette) private var palette
     let similar: [SimilarItem]
     let similarChecked: Bool
     @Binding var selectedMatch: SimilarItem?
@@ -18,7 +19,7 @@ struct SimilarItemsSection: View {
                             Text(item.locationPath).font(.caption).foregroundStyle(.secondary)
                             if let score = item.similarity {
                                 Text("相似度 \(score.formatted(.percent.precision(.fractionLength(0))))")
-                                    .font(.caption).foregroundStyle(Color.guiWei)
+                                    .font(.caption).foregroundStyle(palette.accent)
                             }
                             if let reasons = item.matchReasons, !reasons.isEmpty {
                                 Text(reasons.joined(separator: " · ")).font(.caption2).foregroundStyle(.secondary)

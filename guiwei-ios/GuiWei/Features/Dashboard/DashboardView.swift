@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct DashboardView: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @State private var overview: Overview?
     @State private var loading = true
@@ -11,7 +12,7 @@ struct DashboardView: View {
         List {
             Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 12)], spacing: 12) {
-                    stat("房间", "house", overview?.counts["rooms"], .guiWei)
+                    stat("房间", "house", overview?.counts["rooms"], palette.accent)
                     stat("容器", "archivebox", overview?.counts["containers"], .blue)
                     stat("物品总数", "shippingbox", overview?.counts["items"], .orange)
                     stat("物品件数", "chart.bar.xaxis", overview?.quantityTotal, .purple)

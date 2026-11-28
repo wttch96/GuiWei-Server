@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ChatBubble: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     let turn: ChatTurn
 
@@ -9,13 +10,13 @@ struct ChatBubble: View {
             Text(turn.content)
                 .textSelection(.enabled)
                 .padding(12)
-                .background(Color.guiWei.opacity(0.15), in: .rect(cornerRadius: 12))
+                .background(palette.accent.opacity(0.15), in: .rect(cornerRadius: 12))
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 38)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Label("归位助手", systemImage: "sparkles")
-                    .font(.caption.weight(.semibold)).foregroundStyle(Color.guiWei)
+                    .font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
                 NativeMarkdown(text: turn.content)
                     .textSelection(.enabled)
                 ForEach(turn.cards) { item in
@@ -71,6 +72,6 @@ struct ChatBubble: View {
             Image(systemName: "chevron.right").font(.caption).foregroundStyle(.secondary)
         }
         .padding(9)
-        .background(Color.guiWei.opacity(0.08), in: .rect(cornerRadius: 9))
+        .background(palette.accent.opacity(0.08), in: .rect(cornerRadius: 9))
     }
 }

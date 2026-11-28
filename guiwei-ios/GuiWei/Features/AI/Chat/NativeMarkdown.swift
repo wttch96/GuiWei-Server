@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct NativeMarkdown: View {
+    @Environment(\.guiWeiPalette) private var palette
     let text: String
 
     private struct Block: Identifiable {
@@ -64,7 +65,7 @@ struct NativeMarkdown: View {
                 Text(block.text).font(.caption.monospaced()).padding(10)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color.guiWei.opacity(0.10), in: .rect(cornerRadius: 8))
+            .background(palette.accent.opacity(0.10), in: .rect(cornerRadius: 8))
         case .thematicBreak:
             Divider()
         default:
@@ -86,12 +87,12 @@ struct NativeMarkdown: View {
                                 .font(isHeader ? .footnote.weight(.semibold) : .footnote)
                                 .padding(8)
                                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-                                .background(isHeader ? Color.guiWei.opacity(0.15) : Color(uiColor: .secondarySystemGroupedBackground))
+                                .background(isHeader ? palette.accent.opacity(0.15) : Color(uiColor: .secondarySystemGroupedBackground))
                         }
                     }
                 }
             }
-            .background(Color.guiWei.opacity(0.12))
+            .background(palette.accent.opacity(0.12))
             .clipShape(.rect(cornerRadius: 7))
         }
     }
@@ -112,7 +113,7 @@ struct NativeMarkdown: View {
         }
         return HStack(alignment: .top, spacing: 7) {
             if quote {
-                Capsule().fill(Color.guiWei.opacity(0.5)).frame(width: 3)
+                Capsule().fill(palette.accent.opacity(0.5)).frame(width: 3)
             }
             if let bullet { Text(bullet).font(.subheadline).foregroundStyle(.secondary) }
             Text(block.text).font(.subheadline)

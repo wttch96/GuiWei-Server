@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct LogsView: View {
+    @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @State private var page = 1
     @State private var size = 20
@@ -35,7 +36,7 @@ struct LogsView: View {
                                 Text(displayDate(log.createdAt))
                             }.font(.caption).foregroundStyle(.secondary)
                             StatusPill(title: sources.first { $0.0 == log.source }?.1 ?? log.source,
-                                       color: log.source == "ai" ? .purple : .guiWei)
+                                       color: log.source == "ai" ? .purple : palette.accent)
                         }
                     }
                 }
