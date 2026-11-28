@@ -8,7 +8,7 @@ private struct APINotice: ViewModifier {
             if let message = api.alert {
                 HStack(alignment: .top) {
                     Image(systemName: "info.circle")
-                    Text(message).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(message).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading)
                     Button { api.alert = nil } label: { Image(systemName: "xmark") }
                         .accessibilityLabel("关闭提示")
                 }
@@ -18,6 +18,7 @@ private struct APINotice: ViewModifier {
                 .shadow(color: .black.opacity(0.16), radius: 10, y: 4)
                 .padding()
                 .task(id: message) {
+                    guard !message.contains("问题编号：") else { return }
                     try? await Task.sleep(for: .seconds(8))
                     if !Task.isCancelled, api.alert == message { api.alert = nil }
                 }

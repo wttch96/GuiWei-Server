@@ -9,6 +9,7 @@ struct RecognitionView: View {
 }
 
 private struct RecognitionWorkspaceView: View {
+    @Environment(GuiWeiAPI.self) private var api
     @State private var workspace: RecognitionWorkspace
 
     init(api: GuiWeiAPI) {
@@ -58,9 +59,11 @@ private struct RecognitionWorkspaceView: View {
                 }
             }
 
-            RecentUploadsSection(recent: workspace.recent) { photo in
-                workspace.batch = [photo]
-                Task { await workspace.select(photo) }
+            if api.isAdmin {
+                RecentUploadsSection(recent: workspace.recent) { photo in
+                    workspace.batch = [photo]
+                    Task { await workspace.select(photo) }
+                }
             }
         }
         .disabled(workspace.working || workspace.uploadWork)

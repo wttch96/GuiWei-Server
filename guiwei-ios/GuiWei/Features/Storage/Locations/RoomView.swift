@@ -55,7 +55,8 @@ struct RoomView: View {
         .toolbar {
             if let data {
                 ToolbarItem(placement: .primaryAction) {
-                    Menu("位置操作", systemImage: "ellipsis.circle") {
+                    if api.isAdmin {
+                      Menu("位置操作", systemImage: "ellipsis.circle") {
                         Button("新增容器", systemImage: "archivebox") {
                             editContainer = ContainerEditRequest(roomId: id, parentId: selected)
                         }
@@ -66,6 +67,9 @@ struct RoomView: View {
                             Button("编辑房间", systemImage: "pencil") { editRoom = .room(data.room) }
                             Button("删除房间", systemImage: "trash", role: .destructive) { removeRoom = true }
                         }
+                      }
+                    } else {
+                        Button("新增物品", systemImage: "plus") { newItem = true }
                     }
                 }
             }
@@ -129,13 +133,15 @@ struct RoomView: View {
                     }
                 }
                 .contextMenu {
-                    Button("新增子容器", systemImage: "plus") {
+                    if api.isAdmin {
+                      Button("新增子容器", systemImage: "plus") {
                         editContainer = ContainerEditRequest(roomId: id, parentId: node.id)
                     }
-                    containerActions(node)
+                      containerActions(node)
+                    }
                 }
             }
-            if children.isEmpty {
+            if api.isAdmin && children.isEmpty {
                 Button("新增容器", systemImage: "plus") {
                     editContainer = ContainerEditRequest(roomId: id, parentId: selected)
                 }

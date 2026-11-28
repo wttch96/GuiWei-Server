@@ -1,4 +1,4 @@
-"""管理员模型。系统只有一个管理员，密码以哈希形式存储。"""
+"""管理员模型。家庭账号，密码以哈希形式存储。"""
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
@@ -12,6 +12,7 @@ class Admin(db.Model, TimestampMixin):
     id = db.Column(db.Integer, primary_key=True)
     username = db.Column(db.String(64), unique=True, nullable=False, index=True)
     password_hash = db.Column(db.String(255), nullable=False)
+    role = db.Column(db.String(16), nullable=False, default="admin", server_default="admin")
     last_login_at = db.Column(db.DateTime(timezone=True), nullable=True)
 
     def set_password(self, raw_password: str) -> None:

@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct ChatBubble: View {
+    @Environment(GuiWeiAPI.self) private var api
     let turn: ChatTurn
 
     var body: some View {
@@ -41,7 +42,7 @@ struct ChatBubble: View {
                         }.padding(.top, 6)
                     }.font(.footnote)
                 }
-                if let usage = turn.usage {
+                if api.isAdmin, let usage = turn.usage {
                     Text("\(usage.totalTokens.formatted()) tokens · 输入 \(usage.inputTokens.formatted()) / 输出 \(usage.outputTokens.formatted())")
                         .font(.caption2).foregroundStyle(.secondary)
                 }

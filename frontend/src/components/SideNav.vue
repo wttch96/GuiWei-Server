@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 import {
   Box,
   Camera,
@@ -19,6 +20,7 @@ defineProps({
 })
 
 const route = useRoute()
+const auth = useAuthStore()
 const groups = [
   {
     title: '库存管理',
@@ -46,6 +48,10 @@ const groups = [
     ],
   },
 ]
+const visibleGroups = computed(() => auth.isAdmin ? groups : groups.map(group => ({
+  ...group,
+  entries: group.entries.filter(entry => !['/categories', '/tags', '/photos', '/logs', '/ai/prompts'].includes(entry.path)),
+})).filter(group => group.entries.length))
 const activeMenu = computed(() => route.path.startsWith('/rooms/') ? '/rooms' : route.path)
 </script>
 
@@ -55,12 +61,12 @@ const activeMenu = computed(() => route.path.startsWith('/rooms/') ? '/rooms' : 
       <span class="brand-mark"><el-icon :size="21"><Box /></el-icon></span>
       <span v-if="!collapsed" class="brand-text">
         <strong>归位</strong>
-        <span>管理后台</span>
+        <span>{{ auth.isAdmin ? '管理后台' : '家庭收纳' }}</span>
       </span>
     </RouterLink>
 
     <div class="nav">
-      <div v-for="group in groups" :key="group.title" class="nav-group">
+      <div v-for="group in visibleGroups" :key="group.title" class="nav-group">
         <div v-if="!collapsed" class="nav-label">{{ group.title }}</div>
         <RouterLink
           v-for="entry in group.entries"

@@ -30,14 +30,14 @@ struct ChatView: View {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 18) {
                     if status?.chatConfigured == false {
-                        Label("请在服务端配置 DEEPSEEK_API_KEY 后使用对话。", systemImage: "exclamationmark.circle")
+                        Label(api.isAdmin ? "请在服务端配置 DeepSeek 后使用对话。" : "助手暂时不可用，请稍后再试。", systemImage: "exclamationmark.circle")
                             .font(.footnote)
                             .foregroundStyle(.orange)
                             .padding(12)
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .background(.orange.opacity(0.10), in: .rect(cornerRadius: 10))
                     }
-                    if let usage, !turns.isEmpty {
+                    if api.isAdmin, let usage, !turns.isEmpty {
                         Label("本会话 \(usage.totalTokens.formatted()) tokens · 输入 \(usage.inputTokens.formatted()) / 输出 \(usage.outputTokens.formatted())",
                               systemImage: "chart.bar.xaxis")
                             .font(.caption).foregroundStyle(.secondary)
@@ -95,7 +95,9 @@ struct ChatView: View {
                             confirmRestart = true
                         }
                     }.disabled(sending || voice.phase != .idle)
-                    Button("可调用工具", systemImage: "wrench.and.screwdriver") { showTools = true }
+                    if api.isAdmin {
+                        Button("可调用工具", systemImage: "wrench.and.screwdriver") { showTools = true }
+                    }
                 }
             }
         }
@@ -198,7 +200,7 @@ struct ChatView: View {
         appendReply(result.chat)
     }
 
-    private var sessionKey: String { "guiwei.chatSession.\(api.address)" }
+    private var sessionKey: String { "guiwei.chatSession.\(api.address).\(api.accountID.map(String.init) ?? api.username)" }
 
     private func rememberSession(_ id: String) {
         session = id

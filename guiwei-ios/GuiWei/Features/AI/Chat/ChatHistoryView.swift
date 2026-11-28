@@ -18,7 +18,7 @@ struct ChatHistoryView: View {
                     Button { onOpen(entry) } label: {
                         VStack(alignment: .leading, spacing: 5) {
                             Text(entry.title).font(.subheadline.weight(.semibold)).foregroundStyle(.primary)
-                            Text("\(entry.messageCount) 条消息 · \(entry.usage.totalTokens.formatted()) tokens")
+                            Text(api.isAdmin ? "\(entry.messageCount) 条消息 · \(entry.usage.totalTokens.formatted()) tokens" : "\(entry.messageCount) 条消息")
                                 .font(.caption).foregroundStyle(.secondary)
                             Text(displayDate(entry.updatedAt)).font(.caption2).foregroundStyle(.secondary)
                             if current == entry.sessionId { StatusPill(title: "当前会话") }

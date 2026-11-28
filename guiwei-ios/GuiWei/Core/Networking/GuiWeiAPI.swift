@@ -9,6 +9,9 @@ import Observation
     private(set) var token = ""
     let address: String
     private(set) var username: String
+    private(set) var accountID: Int?
+    private var role: String?
+    var isAdmin: Bool { role == "admin" }
     var alert: String?
     var faceIDEnabled: Bool { faceIDState != .disabled }
     var canUnlockWithFaceID: Bool { faceIDState == .ready }
@@ -54,9 +57,29 @@ import Observation
             try SessionKeychain.save(result.token)
             defaults.set(address, forKey: "serverAddress")
         }
-        self.username = result.admin.username
+        applyAccount(result.admin)
         token = result.token
         defaults.set(result.admin.username, forKey: "adminUsername")
+    }
+
+    func refreshAccount() async {
+        let current = token
+        guard !current.isEmpty, accountID == nil else { return }
+        do {
+            let admin: LoginResult.Admin = try await perform(request("auth/me", bearer: current))
+            if token == current { applyAccount(admin) }
+        } catch let error as APIError where error.status == 401 {
+            if token == current { signOut() }
+        } catch {
+            if token == current { report(error) }
+        }
+    }
+
+    private func applyAccount(_ account: LoginResult.Admin) {
+        username = account.username
+        accountID = account.id
+        role = account.role
+        defaults.set(account.username, forKey: "adminUsername")
     }
 
     func signOut() {
@@ -92,6 +115,8 @@ import Observation
         guard faceIDEnabled else { return }
         sessionGeneration += 1
         alert = nil
+        accountID = nil
+        role = nil
         token = ""
     }
 
@@ -104,8 +129,7 @@ import Observation
             guard generation == sessionGeneration else { throw CancellationError() }
             let admin: LoginResult.Admin = try await perform(request("auth/me", bearer: savedToken))
             guard generation == sessionGeneration else { throw CancellationError() }
-            username = admin.username
-            defaults.set(admin.username, forKey: "adminUsername")
+            applyAccount(admin)
             token = savedToken
         } catch FaceIDSessionError.missing {
             guard generation == sessionGeneration else { throw CancellationError() }
@@ -132,6 +156,8 @@ import Observation
         SessionKeychain.remove()
         try? FaceIDSession.remove(server: address)
         setFaceIDState(keepFaceIDPreference && faceIDEnabled ? .needsPassword : .disabled)
+        accountID = nil
+        role = nil
         token = ""
     }
 

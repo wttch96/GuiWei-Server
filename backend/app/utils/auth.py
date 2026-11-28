@@ -21,7 +21,7 @@ def create_access_token(admin: Admin) -> tuple[str, int]:
     payload = {
         "sub": str(admin.id),
         "username": admin.username,
-        "role": "admin",
+        "role": admin.role,
         "iat": now,
         "exp": now + timedelta(hours=expires_hours),
     }
@@ -40,7 +40,9 @@ def extract_token() -> str | None:
     header_token = request.headers.get("X-Auth-Token")
     if header_token:
         return header_token.strip()
-    return request.args.get("access_token") or request.args.get("token")
+    if request.endpoint == "photos.photo_file":
+        return request.args.get("access_token") or request.args.get("token")
+    return None
 
 
 def _unauthorized(message: str):
@@ -69,7 +71,7 @@ def authenticate_request():
         return None, _unauthorized("Token 无效")
 
     admin = db.session.get(Admin, admin_id)
-    if not admin:
+    if not admin or admin.role not in {"admin", "member"}:
         return None, _unauthorized("管理员账号不存在")
     return admin, None
 
@@ -78,6 +80,7 @@ def admin_public(admin: Admin) -> dict:
     return {
         "id": admin.id,
         "username": admin.username,
+        "role": admin.role,
         "created_at": iso(admin.created_at),
         "last_login_at": iso(admin.last_login_at),
     }

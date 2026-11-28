@@ -64,10 +64,12 @@ struct ItemDetailView: View {
             if item != nil {
                 ToolbarItemGroup(placement: .topBarTrailing) {
                     Button("编辑") { edit = true }
-                    Menu("更多操作", systemImage: "ellipsis.circle") {
+                    if api.isAdmin {
+                      Menu("更多操作", systemImage: "ellipsis.circle") {
                         Button("删除物品", systemImage: "trash", role: .destructive) {
                             confirmDelete = true
                         }
+                      }
                     }
                 }
             }

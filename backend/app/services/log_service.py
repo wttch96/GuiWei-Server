@@ -21,7 +21,9 @@ def record(
     detail: Any = None,
     source: str | None = None,
 ) -> OperationLog:
+    actor = getattr(g, "admin", None) if has_request_context() else None
     log = OperationLog(
+        actor_id=actor.id if actor else None,
         action=action,
         entity_type=entity_type,
         entity_id=entity_id,

@@ -1,4 +1,5 @@
 <script setup>
+import { useAuthStore } from '../stores/auth'
 import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -22,6 +23,7 @@ import { deleteItem, listItems } from '../api/items'
 import ItemFormDialog from '../components/ItemFormDialog.vue'
 import { formatDate, photoUrl, statusInfo } from '../utils/format'
 
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const roomId = computed(() => Number(route.params.id))
@@ -309,7 +311,7 @@ onMounted(loadAll)
         </p>
       </div>
       <div class="toolbar">
-        <el-button :icon="Plus" @click="openCreateRoot">添加容器</el-button>
+        <el-button v-if="auth.isAdmin" :icon="Plus" @click="openCreateRoot">添加容器</el-button>
         <el-button type="primary" :icon="Plus" @click="openCreateItem">新增物品</el-button>
       </div>
     </div>
@@ -318,7 +320,7 @@ onMounted(loadAll)
       <aside class="panel tree-panel">
         <div class="panel-head">
           <span class="panel-title">容器结构</span>
-          <el-button text size="small" :icon="Plus" @click="openCreateRoot">顶层</el-button>
+          <el-button v-if="auth.isAdmin" text size="small" :icon="Plus" @click="openCreateRoot">顶层</el-button>
         </div>
 
         <button
@@ -350,6 +352,7 @@ onMounted(loadAll)
                 <span v-if="data.item_count" class="tree-count">{{ data.item_count }}</span>
               </span>
               <el-dropdown
+                v-if="auth.isAdmin"
                 trigger="click"
                 @click.stop
                 @command="(command) => onContainerCommand(command, data)"

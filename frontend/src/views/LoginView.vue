@@ -14,7 +14,7 @@ const loading = ref(false)
 const form = reactive({ username: '', password: '' })
 
 const rules = {
-  username: [{ required: true, message: '请输入管理员账号', trigger: 'blur' }],
+  username: [{ required: true, message: '请输入账号', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
@@ -41,8 +41,8 @@ async function submit() {
       </div>
       <div class="form-card">
         <header class="form-head">
-          <h1 id="login-title">登录管理后台</h1>
-          <p>使用部署服务器时创建的管理员账号登录。</p>
+          <h1 id="login-title">登录归位</h1>
+          <p>使用自己的归位账号登录。</p>
         </header>
         <el-form
           ref="formRef"
@@ -52,7 +52,7 @@ async function submit() {
           size="large"
           @submit.prevent="submit"
         >
-          <el-form-item label="管理员账号" prop="username">
+          <el-form-item label="账号" prop="username">
             <el-input
               v-model="form.username"
               autocomplete="username"

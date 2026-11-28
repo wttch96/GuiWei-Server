@@ -32,7 +32,7 @@ import MarkdownBody from '../components/MarkdownBody.vue'
 const auth = useAuthStore()
 const router = useRouter()
 
-const SESSION_KEY = 'guiwei_ai_session'
+const SESSION_KEY = `guiwei_ai_session.${auth.admin?.id ?? auth.adminName}`
 const suggestions = [
   '看看我家现在有哪些房间和容器',
   '把「电视遥控器」放到客厅/电视柜/第一层抽屉',
@@ -91,7 +91,7 @@ function formatTokens(value) {
 async function loadStatus() {
   const [aiStatus, toolList] = await Promise.all([
     getAiStatus().catch(() => null),
-    getTools().catch(() => []),
+    auth.isAdmin ? getTools() : Promise.resolve([]),
   ])
   status.value = aiStatus
   tools.value = toolList
@@ -159,7 +159,7 @@ async function send(text) {
   const message = (text ?? input.value).trim()
   if (!message || sending.value || voiceBusy.value) return
   if (status.value && !status.value.chat_configured) {
-    ElMessage.warning('尚未配置 DEEPSEEK_API_KEY，请先在 backend/.env 中配置')
+    ElMessage.warning(auth.isAdmin ? '尚未配置 DeepSeek' : '助手暂时不可用，请稍后再试。')
     return
   }
   messages.value.push({ role: 'user', content: message })
@@ -273,10 +273,10 @@ onMounted(async () => {
       </div>
       <div class="toolbar">
         <el-tag v-if="status" size="small" :type="status.chat_configured ? 'success' : 'info'" effect="plain">
-          {{ status.chat_configured ? status.model || 'DeepSeek' : '未配置模型' }}
+          {{ status.chat_configured ? (auth.isAdmin ? status.model || 'DeepSeek' : '可用') : '暂不可用' }}
         </el-tag>
         <el-tooltip
-          v-if="sessionUsage.total_tokens"
+          v-if="auth.isAdmin && sessionUsage.total_tokens"
           placement="bottom"
           :content="`输入 ${formatTokens(sessionUsage.input_tokens)} · 输出 ${formatTokens(sessionUsage.output_tokens)} · ${sessionUsage.llm_calls} 次模型调用`"
         >
@@ -285,8 +285,8 @@ onMounted(async () => {
           </el-tag>
         </el-tooltip>
         <el-button :icon="ChatDotRound" :disabled="voiceBusy" @click="openSessions">会话</el-button>
-        <el-button :icon="Tools" @click="toolsVisible = true">可用工具 {{ tools.length }}</el-button>
-        <el-button :icon="EditPen" @click="router.push('/ai/prompts')">提示词</el-button>
+        <el-button v-if="auth.isAdmin" :icon="Tools" @click="toolsVisible = true">可用工具 {{ tools.length }}</el-button>
+        <el-button v-if="auth.isAdmin" :icon="EditPen" @click="router.push('/ai/prompts')">提示词</el-button>
         <el-button type="primary" plain :icon="Plus" :disabled="voiceBusy" @click="newSession">新建会话</el-button>
       </div>
     </div>
@@ -297,7 +297,7 @@ onMounted(async () => {
       show-icon
       :closable="false"
       title="AI 对话尚未启用"
-      description="在 backend/.env 中填写 DEEPSEEK_API_KEY 后重启后端服务即可使用。"
+      :description="auth.isAdmin ? '请先在服务端配置 DeepSeek。' : '请稍后再试。'"
     />
 
     <section class="panel chat-panel" v-loading="historyLoading">
@@ -444,7 +444,7 @@ onMounted(async () => {
               </div>
 
               <div
-                v-if="message.role === 'assistant' && message.usage"
+                v-if="auth.isAdmin && message.role === 'assistant' && message.usage"
                 class="msg-usage"
               >
                 <span class="usage-total">
@@ -546,7 +546,7 @@ onMounted(async () => {
             <div class="session-meta">
               <span>{{ formatDate(item.updated_at) }}</span>
               <span>{{ item.message_count }} 条消息</span>
-              <span>{{ formatTokens(item.usage?.total_tokens) }} tokens</span>
+              <span v-if="auth.isAdmin">{{ formatTokens(item.usage?.total_tokens) }} tokens</span>
             </div>
             <div v-if="item.preview" class="session-preview">{{ item.preview }}</div>
           </div>

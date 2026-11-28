@@ -22,6 +22,7 @@ const ENTITY_OPTIONS = [
   { value: 'category', label: '分类' },
   { value: 'tag', label: '标签' },
   { value: 'photo', label: '照片' },
+  { value: 'support', label: '使用故障' },
 ]
 
 const SOURCE_OPTIONS = [
@@ -31,6 +32,7 @@ const SOURCE_OPTIONS = [
 ]
 
 const ACTION_LABELS = {
+  request_failed: '请求失败',
   create: '创建',
   update: '更新',
   delete: '删除',
@@ -166,6 +168,7 @@ onMounted(load)
             <span class="mono time-cell">{{ formatDate(row.created_at, 'YYYY-MM-DD HH:mm:ss') }}</span>
           </template>
         </el-table-column>
+        <el-table-column prop="actor_id" label="账号 ID" width="90" />
         <el-table-column label="来源" width="100">
           <template #default="{ row }">
             <el-tag size="small" effect="plain" :type="sourceType(row.source)">

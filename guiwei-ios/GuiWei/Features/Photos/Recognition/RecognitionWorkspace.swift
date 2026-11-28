@@ -47,6 +47,7 @@ struct PendingMove: Identifiable {
     }
 
     private func loadRecent() async {
+        guard api.isAdmin else { return }
         do {
             let response: Page<Photo> = try await api.get("photos", query: ["page_size": "12"])
             recent = response.items

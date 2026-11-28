@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct RecognitionPhotoSection: View {
+    @Environment(GuiWeiAPI.self) private var api
     @Binding var batch: [Photo]
     let photo: Photo?
     let upload: ([Data], Bool) async -> Void
@@ -43,7 +44,9 @@ struct RecognitionPhotoSection: View {
                     }.scrollIndicators(.hidden)
                 }
                 Button("更换照片", systemImage: "arrow.clockwise") { reset() }
-                Button("删除当前照片", systemImage: "trash", role: .destructive) { requestDeletion() }
+                if api.isAdmin {
+                    Button("删除当前照片", systemImage: "trash", role: .destructive) { requestDeletion() }
+                }
             }
         }
     }

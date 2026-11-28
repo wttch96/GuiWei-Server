@@ -13,20 +13,24 @@ struct RoomsView: View {
             ForEach(rooms) { room in
                 NavigationLink(value: Route.room(room.id)) { row(room) }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-                        Button("删除", systemImage: "trash", role: .destructive) { deletion = room }
+                        if api.isAdmin { Button("删除", systemImage: "trash", role: .destructive) { deletion = room } }
                     }
                     .swipeActions(edge: .leading, allowsFullSwipe: false) {
-                        Button("编辑", systemImage: "pencil") { editor = .room(room) }.tint(.guiWei)
+                        if api.isAdmin { Button("编辑", systemImage: "pencil") { editor = .room(room) }.tint(.guiWei) }
                     }
                     .contextMenu {
-                        Button("编辑房间", systemImage: "pencil") { editor = .room(room) }
-                        Button("删除房间", systemImage: "trash", role: .destructive) { deletion = room }
+                        if api.isAdmin {
+                          Button("编辑房间", systemImage: "pencil") { editor = .room(room) }
+                          Button("删除房间", systemImage: "trash", role: .destructive) { deletion = room }
+                        }
                     }
             }
         }
         .toolbar {
-            ToolbarItem(placement: .primaryAction) {
-                Button("新增房间", systemImage: "plus") { editor = .room(nil) }
+            if api.isAdmin {
+                ToolbarItem(placement: .primaryAction) {
+                    Button("新增房间", systemImage: "plus") { editor = .room(nil) }
+                }
             }
         }
         .task { await load() }

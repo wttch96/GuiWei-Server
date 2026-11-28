@@ -15,6 +15,7 @@ export const useAuthStore = defineStore('auth', {
     admin: readAdmin(),
   }),
   getters: {
+    isAdmin: (state) => state.admin?.role === "admin",
     isLoggedIn: (state) => Boolean(state.token),
     adminName: (state) => state.admin?.username || '管理员',
   },

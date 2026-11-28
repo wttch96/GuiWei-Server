@@ -12,6 +12,7 @@ struct GuiWeiApp: App {
                     LoginView()
                 } else {
                     WorkspaceView()
+                        .task { await api.refreshAccount() }
                 }
             }
             .apiNotice()

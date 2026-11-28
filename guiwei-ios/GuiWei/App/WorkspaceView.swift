@@ -1,6 +1,7 @@
 import SwiftUI
 
 struct WorkspaceView: View {
+    @Environment(GuiWeiAPI.self) private var api
     @State private var selectedTab = WorkspaceTab.home
     @State private var homePath: [Route] = []
     @State private var storagePath: [Route] = []
@@ -26,9 +27,11 @@ struct WorkspaceView: View {
                     RecognitionView()
                         .navigationTitle("拍照识物")
                         .toolbar {
-                            ToolbarItem(placement: .topBarTrailing) {
-                                NavigationLink(value: Route.photos) {
-                                    Label("图片库", systemImage: "photo.on.rectangle")
+                            if api.isAdmin {
+                                ToolbarItem(placement: .topBarTrailing) {
+                                    NavigationLink(value: Route.photos) {
+                                        Label("图片库", systemImage: "photo.on.rectangle")
+                                    }
                                 }
                             }
                         }

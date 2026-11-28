@@ -1,4 +1,5 @@
 <script setup>
+import { useAuthStore } from '../stores/auth'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -32,6 +33,7 @@ import {
 import { photoUrl, COLOR_FAMILIES } from '../utils/format'
 import { downscalePhoto } from '../utils/image'
 
+const auth = useAuthStore()
 const router = useRouter()
 
 // ===== 页面状态 =====
@@ -112,6 +114,7 @@ async function loadOptions() {
 
 /** 加载「最近上传」：后端会过滤掉未入库的临时裁切图。 */
 async function loadRecent() {
+  if (!auth.isAdmin) return
   const data = await listPhotos({ page: 1, page_size: 24 })
   recent.value = data.items || []
 }
@@ -939,7 +942,7 @@ onBeforeUnmount(discardUnsavedCrops)
               </el-button>
             </el-upload>
             <el-button :icon="UploadFilled" :disabled="uploading" @click="resetWorkspace">更换照片</el-button>
-            <el-button type="danger" plain :icon="Delete" :disabled="uploading" @click="removeCurrent">删除</el-button>
+            <el-button v-if="auth.isAdmin" type="danger" plain :icon="Delete" :disabled="uploading" @click="removeCurrent">删除</el-button>
           </div>
         </div>
       </section>

@@ -1,4 +1,5 @@
 <script setup>
+import { useAuthStore } from '../stores/auth'
 import { onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
@@ -17,6 +18,7 @@ import {
   statusInfo,
 } from '../utils/format'
 
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 
@@ -311,7 +313,7 @@ watch(
         <el-table-column label="操作" width="110" fixed="right">
           <template #default="{ row }">
             <el-button text size="small" :icon="Edit" @click="openEdit(row)" />
-            <el-button text size="small" type="danger" :icon="Delete" @click="remove(row)" />
+            <el-button v-if="auth.isAdmin" text size="small" type="danger" :icon="Delete" @click="remove(row)" />
           </template>
         </el-table-column>
         <template #empty>

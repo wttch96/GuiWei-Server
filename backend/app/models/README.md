@@ -7,9 +7,9 @@ Room 房间
                    ├── Tag 标签（N 个，多对多）
                    └── Photo 照片（N 张，含 AI 识图结果）
 
-Admin        唯一管理员（密码哈希）
-AiMessage    AI 会话历史
-OperationLog 操作审计日志
+Admin        家庭账号：管理员或成员（密码哈希）
+AiMessage    AI 会话历史，按账号隔离
+OperationLog 操作审计日志，记录账号和问题编号
 ```
 
 删除策略：

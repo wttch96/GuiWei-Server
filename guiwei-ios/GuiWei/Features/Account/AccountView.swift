@@ -26,21 +26,23 @@ struct AccountView: View {
                 }
             }
 
-            Section("库存管理") {
-                NavigationLink(value: Route.categories) {
-                    Label("物品分类", systemImage: "square.grid.2x2")
+            if api.isAdmin {
+                Section("库存管理") {
+                    NavigationLink(value: Route.categories) {
+                        Label("物品分类", systemImage: "square.grid.2x2")
+                    }
+                    NavigationLink(value: Route.tags) {
+                        Label("标签", systemImage: "tag")
+                    }
                 }
-                NavigationLink(value: Route.tags) {
-                    Label("标签", systemImage: "tag")
-                }
-            }
-            Section("服务") {
-                Button("DeepSeek 余额", systemImage: "creditcard") { showBalance = true }
-                NavigationLink(value: Route.prompts) {
-                    Label("AI 提示词", systemImage: "slider.horizontal.3")
-                }
-                NavigationLink(value: Route.logs) {
-                    Label("操作日志", systemImage: "list.bullet.rectangle")
+                Section("服务") {
+                    Button("DeepSeek 余额", systemImage: "creditcard") { showBalance = true }
+                    NavigationLink(value: Route.prompts) {
+                        Label("AI 提示词", systemImage: "slider.horizontal.3")
+                    }
+                    NavigationLink(value: Route.logs) {
+                        Label("操作日志", systemImage: "list.bullet.rectangle")
+                    }
                 }
             }
             Section {

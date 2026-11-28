@@ -19,7 +19,10 @@ def chat():
 
 def _run_chat(message: str, session_id: str | None) -> dict:
     g.source = "ai"  # 让工具产生的操作日志标记为 AI 来源
-    return ai_service.chat(message, session_id)
+    result = ai_service.chat(message, session_id, user_id=g.admin.id, role=g.admin.role)
+    if g.admin.role == "member":
+        result["tool_calls"] = []
+    return result
 
 
 @bp.post("/chat/voice")
@@ -50,17 +53,21 @@ def balance():
 @bp.get("/sessions")
 def sessions():
     """会话列表：标题、消息数与累计 token。"""
-    return ok(ai_service.list_sessions())
+    return ok(ai_service.list_sessions(g.admin.id))
 
 
 @bp.get("/sessions/<session_id>/messages")
 def session_messages(session_id: str):
-    return ok(ai_service.get_messages(session_id[:64]))
+    rows = ai_service.get_messages(session_id[:64], g.admin.id)
+    if g.admin.role == "member":
+        for row in rows:
+            row["tool_trace"] = []
+    return ok(rows)
 
 
 @bp.delete("/sessions/<session_id>")
 def delete_session(session_id: str):
-    return ok(ai_service.delete_session(session_id[:64]))
+    return ok(ai_service.delete_session(session_id[:64], g.admin.id))
 
 
 @bp.get("/prompts")
@@ -83,7 +90,7 @@ def reset_prompt(key: str):
 @bp.get("/tools")
 def tools():
     payload = []
-    for item in get_tools():
+    for item in get_tools(g.admin.role):
         try:
             parameters = item.args_schema.model_json_schema() if item.args_schema else {}
         except Exception:

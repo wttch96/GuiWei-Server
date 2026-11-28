@@ -190,13 +190,13 @@ def _content_to_text(content) -> str:
     return str(content)
 
 
-def _load_history(session_id: str) -> list:
+def _load_history(session_id: str, user_id: int) -> list:
     from langchain_core.messages import AIMessage as LcAIMessage
     from langchain_core.messages import HumanMessage
 
     limit = int(current_app.config.get("AI_HISTORY_LIMIT") or 20)
     rows = (
-        AiMessage.query.filter_by(session_id=session_id)
+        AiMessage.query.filter_by(session_id=session_id, user_id=user_id)
         .order_by(AiMessage.id.desc())
         .limit(limit)
         .all()
@@ -210,9 +210,9 @@ def _load_history(session_id: str) -> list:
     return messages
 
 
-def get_messages(session_id: str) -> list[dict]:
+def get_messages(session_id: str, user_id: int) -> list[dict]:
     rows = (
-        AiMessage.query.filter_by(session_id=session_id)
+        AiMessage.query.filter_by(session_id=session_id, user_id=user_id)
         .order_by(AiMessage.id.asc())
         .all()
     )
@@ -228,9 +228,9 @@ def get_messages(session_id: str) -> list[dict]:
     return payload
 
 
-def session_usage(session_id: str) -> dict:
+def session_usage(session_id: str, user_id: int) -> dict:
     rows = AiMessage.query.filter_by(
-        session_id=session_id, role="assistant"
+        session_id=session_id, user_id=user_id, role="assistant"
     ).all()
     total = _empty_usage()
     for row in rows:
@@ -238,9 +238,9 @@ def session_usage(session_id: str) -> dict:
     return total
 
 
-def list_sessions(limit: int = 100) -> list[dict]:
+def list_sessions(user_id: int, limit: int = 100) -> list[dict]:
     """按会话聚合消息数、首条用户消息与 token 总量。"""
-    rows = AiMessage.query.order_by(AiMessage.id.asc()).all()
+    rows = AiMessage.query.filter_by(user_id=user_id).order_by(AiMessage.id.asc()).all()
     groups: dict[str, dict] = {}
     for row in rows:
         entry = groups.get(row.session_id)
@@ -275,9 +275,9 @@ def list_sessions(limit: int = 100) -> list[dict]:
     return sessions[: max(1, int(limit or 100))]
 
 
-def delete_session(session_id: str) -> dict:
+def delete_session(session_id: str, user_id: int) -> dict:
     sid = (session_id or "")[:64]
-    deleted = AiMessage.query.filter_by(session_id=sid).delete(
+    deleted = AiMessage.query.filter_by(session_id=sid, user_id=user_id).delete(
         synchronize_session=False
     )
     db.session.commit()
@@ -349,7 +349,7 @@ def _extract_cards(trace: list[dict]) -> list[dict]:
     return cards
 
 
-def chat(message: str, session_id: str | None = None) -> dict:
+def chat(message: str, session_id: str | None, *, user_id: int, role: str) -> dict:
     from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
     from app.tools import get_tools
@@ -365,7 +365,7 @@ def chat(message: str, session_id: str | None = None) -> dict:
         raise ApiError("单条消息不能超过 4000 字", 422)
 
     session_id = (session_id or uuid.uuid4().hex)[:64]
-    tools = get_tools()
+    tools = get_tools(role)
     tool_map = {tool.name: tool for tool in tools}
 
     system_prompt = (
@@ -373,9 +373,14 @@ def chat(message: str, session_id: str | None = None) -> dict:
         .replace("{today}", _today())
         .replace("{weather}", weather_service.prompt_context())
     )
+    if role == "member":
+        system_prompt += (
+            "\n当前是家庭成员模式。用日常语言简洁回答，不展示工具名、调用细节或服务配置。"
+            "只能使用本轮提供的工具。遇到管理操作，说明需要管理员处理，不要假装已完成。"
+        )
     messages = [
         SystemMessage(content=system_prompt),
-        *_load_history(session_id),
+        *_load_history(session_id, user_id),
         HumanMessage(content=message),
     ]
 
@@ -435,11 +440,12 @@ def chat(message: str, session_id: str | None = None) -> dict:
         final = "已完成。"
 
     db.session.add(
-        AiMessage(session_id=session_id, role="user", content=message, tool_trace="")
+        AiMessage(session_id=session_id, user_id=user_id, role="user", content=message, tool_trace="")
     )
     db.session.add(
         AiMessage(
             session_id=session_id,
+            user_id=user_id,
             role="assistant",
             content=final,
             tool_trace=dumps(trace),
@@ -454,5 +460,5 @@ def chat(message: str, session_id: str | None = None) -> dict:
         "tool_calls": trace,
         "cards": _extract_cards(trace),
         "usage": usage_total,
-        "session_usage": session_usage(session_id),
+        "session_usage": session_usage(session_id, user_id),
     }

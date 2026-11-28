@@ -8,6 +8,7 @@ class OperationLog(db.Model, TimestampMixin):
     __tablename__ = "operation_logs"
 
     id = db.Column(db.Integer, primary_key=True)
+    actor_id = db.Column(db.Integer, db.ForeignKey("admins.id"), nullable=True)
     action = db.Column(db.String(64), nullable=False, index=True)
     entity_type = db.Column(db.String(32), default="", nullable=False, index=True)
     entity_id = db.Column(db.Integer, nullable=True)
@@ -17,6 +18,7 @@ class OperationLog(db.Model, TimestampMixin):
     def to_dict(self) -> dict:
         return {
             "id": self.id,
+            "actor_id": self.actor_id,
             "action": self.action,
             "entity_type": self.entity_type,
             "entity_id": self.entity_id,

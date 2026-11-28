@@ -1,5 +1,6 @@
 """Flask 应用工厂。"""
 from pathlib import Path
+from uuid import uuid4
 
 import click
 from flask import Flask, g, jsonify, request, send_from_directory
@@ -10,6 +11,20 @@ from app.extensions import cors, db
 from app.utils.errors import ApiError
 
 PUBLIC_ENDPOINTS = {"auth.login", "health.check"}
+MEMBER_ENDPOINTS = {
+    "auth.me", "auth.change_password",
+    "rooms.list_rooms", "rooms.get_room", "rooms.room_tree",
+    "containers.list_containers", "containers.container_tree", "containers.get_container",
+    "items.list_items", "items.get_item", "items.create_item", "items.create_items",
+    "items.update_item", "items.move_item", "categories.list_categories", "tags.list_tags",
+    "photos.list_photos", "photos.get_photo", "photos.photo_file", "photos.upload_photo",
+    "photos.attach_photo", "photos.set_primary", "photos.detect_photo",
+    "photos.analyze_photo", "photos.similar_photos",
+    "search.search", "stats.overview", "weather.get_weather",
+    "ai.chat", "ai.voice_chat", "ai.transcribe", "ai.status", "ai.sessions",
+    "ai.session_messages", "ai.delete_session",
+}
+
 
 
 def create_app(config=None) -> Flask:
@@ -57,7 +72,7 @@ def create_app(config=None) -> Flask:
             from app.models import Admin
             from app.services import admin_service
 
-            if Admin.query.count() == 0:
+            if Admin.query.filter_by(role="admin").first() is None:
                 admin = admin_service.bootstrap_admin()
                 if not admin:
                     app.logger.warning(
@@ -83,7 +98,24 @@ def _ensure_schema() -> None:
     from sqlalchemy import inspect, text
 
     inspector = inspect(db.engine)
-    if "items" not in inspector.get_table_names():
+    tables = set(inspector.get_table_names())
+
+    def add_column(table, name, definition):
+        if table not in tables or name in {col["name"] for col in inspector.get_columns(table)}:
+            return
+        db.session.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
+
+    add_column("admins", "role", "VARCHAR(16) NOT NULL DEFAULT 'admin'")
+    add_column("operation_logs", "actor_id", "INTEGER REFERENCES admins(id)")
+    add_column("ai_messages", "user_id", "INTEGER REFERENCES admins(id)")
+    if "ai_messages" in tables and "admins" in tables:
+        db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_messages_user_id ON ai_messages (user_id)"))
+        db.session.execute(text(
+            "UPDATE ai_messages SET user_id = (SELECT MIN(id) FROM admins WHERE role = 'admin') "
+            "WHERE user_id IS NULL AND EXISTS (SELECT 1 FROM admins WHERE role = 'admin')"
+        ))
+    db.session.commit()
+    if "items" not in tables:
         return
     columns = {column["name"] for column in inspector.get_columns("items")}
     if "color_family" not in columns:
@@ -165,13 +197,35 @@ def _register_auth_guard(app: Flask) -> None:
         if error:
             return error
         g.admin = admin
+        if admin.role == "member" and request.endpoint not in MEMBER_ENDPOINTS:
+            raise ApiError("此功能由管理员管理", 403)
+        if admin.role == "member" and request.endpoint == "photos.list_photos" and request.args.get("item_id", type=int) is None:
+            raise ApiError("此功能由管理员管理", 403)
         return None
 
 
 def _register_error_handlers(app: Flask) -> None:
+    def support_reply(status: int, reason: str):
+        from app.services import log_service
+
+        ref = uuid4().hex[:12]
+        try:
+            log_service.record(
+                "request_failed", "support",
+                detail={"ref": ref, "endpoint": request.endpoint, "status": status, "reason": reason},
+            )
+            db.session.commit()
+        except Exception:
+            db.session.rollback()
+            app.logger.error("未能登记诊断编号 %s", ref)
+        return jsonify({"code": status, "message": f"暂时没能完成，请稍后重试。问题编号：{ref}",
+                        "data": {"support_ref": ref}}), status
+
     @app.errorhandler(ApiError)
     def _api_error(exc: ApiError):
         db.session.rollback()
+        if exc.status >= 500 and getattr(getattr(g, "admin", None), "role", None) == "member":
+            return support_reply(exc.status, type(exc.__cause__ or exc).__name__)
         return (
             jsonify({"code": exc.status, "message": exc.message, "data": exc.data}),
             exc.status,
@@ -189,6 +243,8 @@ def _register_error_handlers(app: Flask) -> None:
     @app.errorhandler(Exception)
     def _unexpected(exc: Exception):
         db.session.rollback()
+        if getattr(getattr(g, "admin", None), "role", None) == "member":
+            return support_reply(500, type(exc).__name__)
         app.logger.exception("未处理异常: %s", exc)
         return jsonify({"code": 500, "message": "服务器内部错误", "data": None}), 500
 
@@ -205,6 +261,19 @@ def _register_cli(app: Flask) -> None:
             click.echo(f"数据库已初始化，管理员已创建：{admin.username}")
         else:
             click.echo("数据库已初始化。管理员已存在或未配置 ADMIN_USERNAME/ADMIN_PASSWORD。")
+
+    @app.cli.command("create-member")
+    @click.option("--username", prompt="成员账号")
+    @click.password_option()
+    def create_member_command(username, password):
+        """创建家庭成员账号，密码默认交互输入。"""
+        from app.services import admin_service
+
+        try:
+            member = admin_service.create_member(username, password)
+        except ApiError as exc:
+            raise click.ClickException(exc.message) from exc
+        click.echo(f"已创建家庭成员：{member.username}")
 
     @app.cli.command("create-admin")
     @click.option("--username", default=None, help="管理员用户名")

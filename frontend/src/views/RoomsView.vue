@@ -1,10 +1,12 @@
 <script setup>
+import { useAuthStore } from '../stores/auth'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { Box, Collection, Edit, House, Plus } from '@element-plus/icons-vue'
 import { createRoom, deleteRoom, listRooms, updateRoom } from '../api/rooms'
 
+const auth = useAuthStore()
 const router = useRouter()
 const rooms = ref([])
 const loading = ref(true)
@@ -82,7 +84,7 @@ onMounted(load)
         <h1 class="page-title">房间与容器</h1>
         <p class="page-sub">先创建房间，再在房间内搭建多级收纳容器</p>
       </div>
-      <el-button type="primary" :icon="Plus" @click="openCreate">新增房间</el-button>
+      <el-button v-if="auth.isAdmin" type="primary" :icon="Plus" @click="openCreate">新增房间</el-button>
     </div>
 
     <div v-if="rooms.length" class="room-grid">
@@ -97,7 +99,7 @@ onMounted(load)
           <div class="room-icon" :style="{ background: room.color + '18', color: room.color }">
             <el-icon><House /></el-icon>
           </div>
-          <el-dropdown trigger="click" @click.stop>
+          <el-dropdown v-if="auth.isAdmin" trigger="click" @click.stop>
             <el-button text circle size="small" @click.stop>
               <el-icon><Edit /></el-icon>
             </el-button>
@@ -132,7 +134,7 @@ onMounted(load)
 
     <section v-else class="panel">
       <el-empty description="还没有房间，从创建第一个房间开始" :image-size="90">
-        <el-button type="primary" :icon="Plus" @click="openCreate">创建房间</el-button>
+        <el-button v-if="auth.isAdmin" type="primary" :icon="Plus" @click="openCreate">创建房间</el-button>
       </el-empty>
     </section>
 

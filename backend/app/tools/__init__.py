@@ -70,8 +70,19 @@ ALL_TOOLS = [
 ]
 
 
-def get_tools() -> list:
-    return list(ALL_TOOLS)
+MEMBER_TOOLS = {
+    "list_rooms", "list_containers", "search_items", "get_item", "list_item_photos",
+    "create_item", "update_item", "move_item", "set_item_tags", "list_categories",
+    "list_tags", "global_search", "get_weather",
+}
+
+
+def get_tools(role: str = "admin") -> list:
+    if role == "admin":
+        return list(ALL_TOOLS)
+    if role == "member":
+        return [tool for tool in ALL_TOOLS if tool.name in MEMBER_TOOLS]
+    return []
 
 
 def get_tool_map() -> dict:

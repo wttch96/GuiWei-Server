@@ -1,4 +1,5 @@
 import { createRouter, createWebHistory } from 'vue-router'
+import { useAuthStore } from '../stores/auth'
 import AdminLayout from '../layouts/AdminLayout.vue'
 
 const routes = [
@@ -89,13 +90,22 @@ const router = createRouter({
   routes,
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const token = localStorage.getItem('guiwei_token')
   if (!to.meta.public && !token) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
   if (to.name === 'login' && token) {
     return { name: 'dashboard' }
+  }
+  if (!to.meta.public && token) {
+    const auth = useAuthStore()
+    if (!auth.admin?.role) {
+      try { await auth.fetchMe() } catch { auth.logout(); return { name: 'login' } }
+    }
+    if (!auth.isAdmin && ['categories', 'tags', 'ai-prompts', 'photos', 'logs'].includes(to.name)) {
+      return { name: 'dashboard' }
+    }
   }
   document.title = `${to.meta.title || '管理后台'} · 归位`
   return true

@@ -1,4 +1,4 @@
-"""管理员服务。系统仅保留一个管理员账号。"""
+"""家庭账号服务。保留唯一管理员。"""
 from flask import current_app
 
 from app.extensions import db
@@ -23,7 +23,7 @@ def create_admin(username: str, password: str) -> Admin:
         raise ApiError("管理员用户名不能为空")
     if len(password or "") < 6:
         raise ApiError("密码至少 6 位")
-    if Admin.query.count() > 0:
+    if Admin.query.filter_by(role="admin").first() is not None:
         raise ApiError("管理员已存在，系统只允许一个管理员", 409)
     admin = Admin(username=username)
     admin.set_password(password)
@@ -32,9 +32,24 @@ def create_admin(username: str, password: str) -> Admin:
     return admin
 
 
+def create_member(username: str, password: str) -> Admin:
+    username = (username or "").strip()
+    if not username or len(username) > 64:
+        raise ApiError("账号长度须为 1 至 64 字符")
+    if len(password or "") < 8:
+        raise ApiError("成员密码至少 8 位")
+    if get_by_username(username):
+        raise ApiError("账号已存在", 409)
+    member = Admin(username=username, role="member")
+    member.set_password(password)
+    db.session.add(member)
+    db.session.commit()
+    return member
+
+
 def bootstrap_admin() -> Admin | None:
     """数据库为空且配置了账号密码时，自动创建第一个管理员。"""
-    if Admin.query.count() > 0:
+    if Admin.query.filter_by(role="admin").first() is not None:
         return None
     username = (current_app.config.get("ADMIN_USERNAME") or "").strip()
     password = current_app.config.get("ADMIN_PASSWORD") or ""
