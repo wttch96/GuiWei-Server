@@ -26,19 +26,19 @@ def test_login_and_me(client, token):
 def test_change_password(client, auth):
     response = client.post(
         "/api/auth/change-password",
-        json={"old_password": "admin123", "new_password": "newpass456"},
+        json={"old_password": "fixture Saturn jade river 27", "new_password": "fixture Jupiter stone pine 91"},
         headers=auth,
     )
     assert response.status_code == 200
     assert (
         client.post(
-            "/api/auth/login", json={"username": "admin", "password": "admin123"}
+            "/api/auth/login", json={"username": "admin", "password": "fixture Saturn jade river 27"}
         ).status_code
         == 401
     )
     assert (
         client.post(
-            "/api/auth/login", json={"username": "admin", "password": "newpass456"}
+            "/api/auth/login", json={"username": "admin", "password": "fixture Jupiter stone pine 91"}
         ).status_code
         == 200
     )
@@ -50,7 +50,7 @@ def test_cannot_create_second_admin(app):
 
     with app.app_context():
         try:
-            admin_service.create_admin("other", "secret123")
+            admin_service.create_admin("other", "fixture Marigold door star 31")
             raise AssertionError("应当拒绝创建第二个管理员")
         except ApiError as exc:
             assert exc.status == 409

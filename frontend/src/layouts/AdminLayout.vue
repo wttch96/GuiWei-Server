@@ -75,7 +75,7 @@ const pwdRules = {
   old_password: [{ required: true, message: '请输入原密码', trigger: 'blur' }],
   new_password: [
     { required: true, message: '请输入新密码', trigger: 'blur' },
-    { min: 6, message: '密码至少 6 位', trigger: 'blur' },
+    { min: 15, max: 128, message: '密码须为 15 至 128 个字符', trigger: 'blur' },
   ],
   confirm: [{ validator: validateConfirm, trigger: 'blur' }],
 }
@@ -101,7 +101,7 @@ async function submitPassword() {
 }
 
 async function submitMember() {
-  if (!memberForm.username.trim() || memberForm.password.length < 8) return
+  if (!memberForm.username.trim() || memberForm.password.length < 15) return
   memberSaving.value = true
   try {
     await createMember({ username: memberForm.username.trim(), password: memberForm.password })
@@ -220,14 +220,14 @@ watch(
         <el-form-item label="成员账号">
           <el-input v-model="memberForm.username" maxlength="64" autocomplete="off" />
         </el-form-item>
-        <el-form-item label="初始密码（至少 8 位）">
+        <el-form-item label="初始密码（至少 15 个字符）">
           <el-input v-model="memberForm.password" type="password" maxlength="128" autocomplete="new-password" show-password />
         </el-form-item>
       </el-form>
       <template #footer>
         <el-button @click="memberVisible = false">取消</el-button>
         <el-button type="primary" :loading="memberSaving"
-          :disabled="!memberForm.username.trim() || memberForm.password.length < 8"
+          :disabled="!memberForm.username.trim() || memberForm.password.length < 15"
           @click="submitMember">创建成员</el-button>
       </template>
     </el-dialog>

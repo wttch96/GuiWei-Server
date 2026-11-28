@@ -1,18 +1,22 @@
-from pydantic import Field
+from pydantic import ConfigDict, Field
 
 from app.schemas.common import APIModel
 
 
-class LoginIn(APIModel):
+class AuthInput(APIModel):
+    model_config = ConfigDict(str_strip_whitespace=False)
+
+
+class LoginIn(AuthInput):
     username: str = Field(min_length=1, max_length=64)
     password: str = Field(min_length=1, max_length=128)
 
 
-class CreateMemberIn(APIModel):
+class CreateMemberIn(AuthInput):
     username: str = Field(min_length=1, max_length=64)
-    password: str = Field(min_length=8, max_length=128)
+    password: str = Field(min_length=1, max_length=128)
 
 
-class ChangePasswordIn(APIModel):
-    old_password: str
-    new_password: str = Field(min_length=6, max_length=128)
+class ChangePasswordIn(AuthInput):
+    old_password: str = Field(min_length=1, max_length=128)
+    new_password: str = Field(min_length=1, max_length=128)

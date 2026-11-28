@@ -11,15 +11,15 @@ from tests.test_ai import FakeModel
 @pytest.fixture
 def member(app, client):
     with app.app_context():
-        user_id = admin_service.create_member("member", "member123").id
-    data = client.post("/api/auth/login", json={"username": "member", "password": "member123"}).json["data"]
+        user_id = admin_service.create_member("member", "fixture Linen river cloud 61").id
+    data = client.post("/api/auth/login", json={"username": "member", "password": "fixture Linen river cloud 61"}).json["data"]
     assert data["admin"]["role"] == "member"
     return user_id, {"Authorization": "Bearer " + data["token"]}
 
 
 def test_cli_provisions_member(app):
     result = app.test_cli_runner().invoke(
-        args=["create-member", "--username", "guest"], input="guest1234\nguest1234\n"
+        args=["create-member", "--username", "guest"], input="fixture Lake orchid rain 52\nfixture Lake orchid rain 52\n"
     )
     assert result.exit_code == 0, result.output
     with app.app_context():
@@ -117,7 +117,7 @@ def test_migrates_legacy_admin_and_chat(app, client, auth):
 
 def test_web_member_provisioning_is_admin_only(client, auth, member):
     _, headers = member
-    data = {"username": "onboarded", "password": "initial123"}
+    data = {"username": "onboarded", "password": "fixture Reef oak feather 53"}
     assert client.post("/api/auth/members", headers=headers, json=data).status_code == 403
     created = client.post("/api/auth/members", headers=auth, json=data)
     assert created.status_code == 201

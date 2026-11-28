@@ -1,9 +1,16 @@
 """家庭账号服务。保留唯一管理员。"""
 from flask import current_app
+from secrets import token_hex
+from werkzeug.security import check_password_hash, generate_password_hash
 
 from app.extensions import db
 from app.models import Admin
 from app.utils.errors import ApiError
+from app.utils.passwords import validate_new_password
+
+
+# 不存在的账号也消耗一次同等强度的密码校验。
+_DUMMY_HASH = generate_password_hash(token_hex(32))
 
 
 def get_admin(admin_id: int) -> Admin:
@@ -21,8 +28,7 @@ def create_admin(username: str, password: str) -> Admin:
     username = (username or "").strip()
     if not username:
         raise ApiError("管理员用户名不能为空")
-    if len(password or "") < 6:
-        raise ApiError("密码至少 6 位")
+    validate_new_password(password, username)
     if Admin.query.filter_by(role="admin").first() is not None:
         raise ApiError("管理员已存在，系统只允许一个管理员", 409)
     admin = Admin(username=username)
@@ -36,8 +42,7 @@ def create_member(username: str, password: str) -> Admin:
     username = (username or "").strip()
     if not username or len(username) > 64:
         raise ApiError("账号长度须为 1 至 64 字符")
-    if len(password or "") < 8:
-        raise ApiError("成员密码至少 8 位")
+    validate_new_password(password, username)
     if get_by_username(username):
         raise ApiError("账号已存在", 409)
     member = Admin(username=username, role="member")
@@ -55,6 +60,11 @@ def bootstrap_admin() -> Admin | None:
     password = current_app.config.get("ADMIN_PASSWORD") or ""
     if not username or not password:
         return None
+    try:
+        validate_new_password(password, username)
+    except ApiError as exc:
+        current_app.logger.warning("未创建初始管理员：%s。请更新 ADMIN_PASSWORD。", exc.message)
+        return None
     admin = Admin(username=username)
     admin.set_password(password)
     db.session.add(admin)
@@ -65,7 +75,8 @@ def bootstrap_admin() -> Admin | None:
 
 def login(username: str, password: str) -> Admin:
     admin = get_by_username((username or "").strip())
-    if not admin or not admin.check_password(password or ""):
+    verified = check_password_hash(admin.password_hash if admin else _DUMMY_HASH, password or "")
+    if not admin or not verified:
         raise ApiError("用户名或密码错误", 401)
     admin.touch_login()
     db.session.commit()
@@ -75,8 +86,7 @@ def login(username: str, password: str) -> Admin:
 def change_password(admin: Admin, old_password: str, new_password: str) -> None:
     if not admin.check_password(old_password or ""):
         raise ApiError("原密码不正确", 400)
-    if len(new_password or "") < 6:
-        raise ApiError("新密码至少 6 位")
+    validate_new_password(new_password, admin.username)
     admin.set_password(new_password)
     db.session.commit()
 
@@ -85,8 +95,7 @@ def reset_password(username: str, new_password: str) -> Admin:
     admin = get_by_username(username)
     if not admin:
         raise ApiError("管理员不存在", 404)
-    if len(new_password or "") < 6:
-        raise ApiError("密码至少 6 位")
+    validate_new_password(new_password, admin.username)
     admin.set_password(new_password)
     db.session.commit()
     return admin

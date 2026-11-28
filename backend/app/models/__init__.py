@@ -6,6 +6,7 @@ from app.models.category import Category
 from app.models.container import Container
 from app.models.item import COLOR_FAMILIES, ITEM_STATUSES, Item, item_tags
 from app.models.log import OperationLog
+from app.models.login_limit import LoginLimit
 from app.models.photo import Photo
 from app.models.room import Room
 from app.models.tag import Tag
@@ -21,6 +22,7 @@ __all__ = [
     "Item",
     "ITEM_STATUSES",
     "item_tags",
+    "LoginLimit",
     "OperationLog",
     "Photo",
     "Room",

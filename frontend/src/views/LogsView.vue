@@ -23,6 +23,7 @@ const ENTITY_OPTIONS = [
   { value: 'tag', label: '标签' },
   { value: 'photo', label: '照片' },
   { value: 'support', label: '使用故障' },
+  { value: 'security', label: '登录安全' },
 ]
 
 const SOURCE_OPTIONS = [
@@ -33,6 +34,7 @@ const SOURCE_OPTIONS = [
 
 const ACTION_LABELS = {
   request_failed: '请求失败',
+  login_failed: '登录失败',
   create: '创建',
   update: '更新',
   delete: '删除',

@@ -37,6 +37,9 @@ def create_app(config=None) -> Flask:
             app.config.from_object(config)
 
     Path(app.instance_path).mkdir(parents=True, exist_ok=True)
+    from app.utils.jwt_secret import configure_jwt_secret
+
+    configure_jwt_secret(app)
     if not app.config.get("SQLALCHEMY_DATABASE_URI"):
         db_path = (Path(app.instance_path) / "guiwei.db").as_posix()
         app.config["SQLALCHEMY_DATABASE_URI"] = f"sqlite:///{db_path}"
@@ -64,9 +67,12 @@ def create_app(config=None) -> Flask:
 
     with app.app_context():
         from app import models  # noqa: F401  确保模型注册
+        from app.models import LoginLimit
 
         if app.config.get("AUTO_CREATE_DB"):
             db.create_all()
+        else:
+            LoginLimit.__table__.create(db.engine, checkfirst=True)
         _ensure_schema()
         if app.config.get("AUTO_BOOTSTRAP_ADMIN"):
             from app.models import Admin
@@ -77,7 +83,7 @@ def create_app(config=None) -> Flask:
                 if not admin:
                     app.logger.warning(
                         "尚未创建管理员。请设置 ADMIN_USERNAME / ADMIN_PASSWORD，"
-                        "或执行 flask --app run.py create-admin --username ... --password ..."
+                        "或执行 flask --app run.py create-admin --username ..."
                     )
 
     from app.services import weather_service
@@ -277,7 +283,7 @@ def _register_cli(app: Flask) -> None:
 
     @app.cli.command("create-admin")
     @click.option("--username", default=None, help="管理员用户名")
-    @click.option("--password", default=None, help="管理员密码（至少 6 位）")
+    @click.option("--password", default=None, help="管理员密码（至少 15 个字符）")
     def create_admin_command(username, password):
         """创建唯一的管理员账号。"""
         from app.services import admin_service
@@ -285,7 +291,7 @@ def _register_cli(app: Flask) -> None:
         username = username or app.config.get("ADMIN_USERNAME")
         password = password or app.config.get("ADMIN_PASSWORD")
         if not password:
-            raise click.ClickException("请通过 --password 或环境变量 ADMIN_PASSWORD 提供密码")
+            password = click.prompt("管理员密码", hide_input=True, confirmation_prompt=True)
         try:
             admin = admin_service.create_admin(username, password)
         except ApiError as exc:
@@ -294,7 +300,7 @@ def _register_cli(app: Flask) -> None:
 
     @app.cli.command("reset-password")
     @click.option("--username", required=True)
-    @click.option("--password", required=True)
+    @click.password_option()
     def reset_password_command(username, password):
         """重置管理员密码。"""
         from app.services import admin_service

@@ -19,7 +19,7 @@ def app(tmp_path):
             "JWT_SECRET": "j" * 40,
             "JWT_EXPIRES_HOURS": 1,
             "ADMIN_USERNAME": "admin",
-            "ADMIN_PASSWORD": "admin123",
+            "ADMIN_PASSWORD": "fixture Saturn jade river 27",
             "AUTO_CREATE_DB": True,
             "AUTO_BOOTSTRAP_ADMIN": True,
             "DEEPSEEK_API_KEY": "",
@@ -41,7 +41,7 @@ def client(app):
 @pytest.fixture()
 def token(client):
     response = client.post(
-        "/api/auth/login", json={"username": "admin", "password": "admin123"}
+        "/api/auth/login", json={"username": "admin", "password": "fixture Saturn jade river 27"}
     )
     assert response.status_code == 200, response.get_json()
     return response.get_json()["data"]["token"]

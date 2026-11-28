@@ -10,10 +10,10 @@ struct PasswordView: View {
 
     var body: some View {
         EditorSheet(title: "修改密码", busy: busy,
-                    disabled: old.isEmpty || new.count < 6 || new != confirmation, save: save) {
+                    disabled: old.isEmpty || new.unicodeScalars.count < 15 || new.unicodeScalars.count > 128 || new != confirmation, save: save) {
             Form {
                 SecureField("原密码", text: $old).textContentType(.password)
-                SecureField("新密码（至少 6 位）", text: $new).textContentType(.newPassword)
+                SecureField("新密码（至少 15 个字符）", text: $new).textContentType(.newPassword)
                 SecureField("确认新密码", text: $confirmation).textContentType(.newPassword)
             }
         }
