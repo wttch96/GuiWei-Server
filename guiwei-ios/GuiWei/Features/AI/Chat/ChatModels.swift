@@ -55,9 +55,17 @@ struct ChatReply: Decodable {
     let sessionUsage: TokenUsage
 }
 
-struct VoiceChatReply: Decodable {
-    let text: String
-    let chat: ChatReply
+struct ChatStreamEvent: Decodable {
+    enum Kind: String, Decodable {
+        case sent, parsing, parsed, thinking, working, delta, done, error
+        case parseFailed = "parse_failed"
+    }
+
+    let type: Kind
+    let sessionId: String?
+    let text: String?
+    let message: String?
+    let chat: ChatReply?
 }
 
 struct ChatTool: Decodable, Identifiable {

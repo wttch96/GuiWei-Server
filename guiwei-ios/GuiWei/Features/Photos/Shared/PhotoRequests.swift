@@ -8,10 +8,10 @@ extension GuiWeiAPI {
     }
 
     func photoData(_ photo: Photo, download: Bool = false) async throws -> Data {
-        let file = try request("photos/\(photo.id)/file", query: download ? ["download": "1"] : [:])
-        let (data, response) = try await response(for: file)
-        guard (200..<300).contains(response.statusCode) else {
-            throw APIError(message: "读取图片失败（HTTP \(response.statusCode)）")
+        let file = try await request("photos/\(photo.id)/file", query: download ? ["download": "1"] : [:])
+        let (data, httpResponse) = try await response(for: file)
+        guard (200..<300).contains(httpResponse.statusCode) else {
+            throw APIError(message: "读取图片失败（HTTP \(httpResponse.statusCode)）")
         }
         return data
     }

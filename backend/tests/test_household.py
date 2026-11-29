@@ -3,6 +3,7 @@ from langchain_core.messages import AIMessage
 
 from app import create_app
 from app.extensions import db
+from app.models.base import utcnow
 from app.services import admin_service, ai_service
 from tests.conftest import create_room
 from tests.test_ai import FakeModel
@@ -50,7 +51,16 @@ def test_inventory_is_shared_but_management_denied(client, auth, member):
 
 def test_member_ai_is_isolated_and_cannot_execute_admin_tool(app, client, auth, member, monkeypatch):
     app.config["DEEPSEEK_API_KEY"] = "synthetic"
-    _, headers = member
+    member_id, headers = member
+    admin_id = client.get("/api/auth/me", headers=auth).json["data"]["id"]
+    assert client.put(
+        f"/api/auth/users/{admin_id}", headers=auth,
+        json={"username": "admin", "nickname": "松柏", "household_role": "男主人"},
+    ).status_code == 200
+    assert client.put(
+        f"/api/auth/users/{member_id}", headers=auth,
+        json={"username": "member", "nickname": "玉兰", "household_role": "女主人"},
+    ).status_code == 200
     model = FakeModel([
         AIMessage(content="admin answer"),
         AIMessage(content="", tool_calls=[
@@ -70,6 +80,10 @@ def test_member_ai_is_isolated_and_cannot_execute_admin_tool(app, client, auth, 
     assert result.json["data"]["tool_calls"] == []
     assert "create_room" not in {tool.name for tool in model.tools}
     assert "move_item" in {tool.name for tool in model.tools}
+    assert "玉兰" not in model.received[0][0].content
+    assert "松柏" in model.received[0][0].content and "男主人" in model.received[0][0].content
+    assert all(value in model.received[1][0].content for value in ("member", "玉兰", "女主人"))
+    assert "松柏" not in model.received[1][0].content
     assert not any("admin private" in str(message.content) for message in model.received[1])
     assert client.get("/api/rooms", headers=auth).json["data"] == []
     assert client.get(base + "/messages", headers=auth).json["data"][0]["content"] == "admin private"
@@ -125,3 +139,38 @@ def test_web_member_provisioning_is_admin_only(client, auth, member):
     assert "password" not in created.text
     assert client.post("/api/auth/members", headers=auth, json=data).status_code == 409
     assert client.post("/api/auth/login", json=data).status_code == 200
+
+
+def test_user_management_requires_admin_on_local_listener(client, auth, member):
+    _, headers = member
+    for path in ("/api/auth/users", "/api/logs", "/api/tunnel/status"):
+        assert client.get(path, headers=headers).status_code == 403
+        assert client.get(path, headers=auth, environ_overrides={"guiwei.local_management": False}).status_code == 404
+    assert client.get("/api/auth/me", headers=auth, environ_overrides={"guiwei.local_management": False}).status_code == 200
+
+
+def test_temporary_disable_and_user_audit(client, auth, member, monkeypatch):
+    from datetime import timedelta
+    from app.models import admin as admin_model
+
+    member_id, headers = member
+    base = f"/api/auth/users/{member_id}"
+    assert client.get("/api/rooms?private=do-not-copy", headers=headers).status_code == 200
+    assert client.put(base, headers=auth, json={"username": "renamed"}).status_code == 200
+    assert client.get("/api/auth/me", headers=headers).json["data"]["username"] == "renamed"
+    until = utcnow() + timedelta(hours=1)
+    disabled = client.put(f"{base}/status", headers=auth, json={"disabled_until": until.isoformat()})
+    assert disabled.json["data"]["disabled"] is True
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+    credentials = {"username": "renamed", "password": "fixture Linen river cloud 61"}
+    assert client.post("/api/auth/login", json=credentials).status_code == 401
+    monkeypatch.setattr(admin_model, "utcnow", lambda: until + timedelta(seconds=1))
+    assert client.get("/api/auth/me", headers=headers).status_code == 401
+    assert client.post("/api/auth/login", json=credentials).status_code == 200
+    logged = client.get(f"/api/logs?actor_id={member_id}", headers=auth).json["data"]["items"]
+    assert all(row["actor_id"] == member_id for row in logged)
+    room_log = next(row for row in logged if row["detail"].get("route") == "/api/rooms")
+    assert room_log["actor_username"] == "member"
+    assert room_log["detail"]["status"] == 200
+    assert any(row["detail"].get("status") == 401 for row in logged)
+    assert "do-not-copy" not in str(logged) and credentials["password"] not in str(logged)

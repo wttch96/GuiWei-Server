@@ -65,9 +65,6 @@ struct ChatView: View {
                         }
                     }
                     ForEach(turns) { turn in ChatBubble(turn: turn).id(turn.id) }
-                    if sending {
-                        ProgressView("AI 正在处理…").font(.caption).padding(.vertical, 8)
-                    }
                     Color.clear.frame(height: 1).id("bottom")
                 }
                 .padding()
@@ -78,8 +75,11 @@ struct ChatView: View {
             .onChange(of: turns.count) { _, _ in
                 withAnimation { scroll.scrollTo("bottom", anchor: .bottom) }
             }
-            .onChange(of: sending) { _, _ in
-                withAnimation { scroll.scrollTo("bottom", anchor: .bottom) }
+            .onChange(of: turns.last?.content) { _, _ in
+                if sending { scroll.scrollTo("bottom", anchor: .bottom) }
+            }
+            .onChange(of: turns.last?.stage) { _, _ in
+                scroll.scrollTo("bottom", anchor: .bottom)
             }
         }
         .background(Color(uiColor: .systemGroupedBackground))
@@ -114,10 +114,10 @@ struct ChatView: View {
             api.alert = "录音已中断，请重新录制"
         }
         .busyOverlay(loading)
-        .task {
+        .task(id: api.accountID) {
             async let settings: AIStatus? = try? api.get("ai/status")
             if turns.isEmpty && !sending && voice.phase == .idle {
-                session = UserDefaults.standard.string(forKey: sessionKey) ?? ""
+                session = restoreSession()
                 if !session.isEmpty { await load(session) }
             }
             status = await settings
@@ -146,8 +146,6 @@ struct ChatView: View {
                     Button("取消录音", action: voice.cancel)
                 }
                 .font(.footnote)
-            } else if voice.phase == .sending {
-                ProgressView("助手正在处理语音…").font(.footnote)
             }
             HStack(alignment: .bottom, spacing: 8) {
                 Button(action: toggleRecording) {
@@ -158,7 +156,7 @@ struct ChatView: View {
                 .buttonStyle(.plain)
                 .foregroundStyle(voice.phase == .recording ? Color.red : palette.accent)
                 .accessibilityLabel(voice.phase == .recording ? "结束录音并发送" : "语音输入")
-                .disabled(sending || loading || voice.phase == .requesting || voice.phase == .sending || status?.chatConfigured == false)
+                .disabled(sending || loading || voice.phase == .requesting || status?.chatConfigured == false)
                 TextField("试试「找一下电视遥控器」", text: $input, axis: .vertical)
                     .lineLimit(1...5)
                     .padding(10)
@@ -191,27 +189,32 @@ struct ChatView: View {
         }
     }
 
-    private func sendVoice(_ audio: Data) async throws {
-        if session.isEmpty { rememberSession(UUID().uuidString.lowercased()) }
-        let result: VoiceChatReply = try await api.uploadFile(
-            "ai/chat/voice", data: audio, filename: "voice.m4a", contentType: "audio/mp4",
-            fields: ["session_id": session], timeout: 240
-        )
-        turns.append(ChatTurn(role: "user", content: result.text))
-        appendReply(result.chat)
+    private func sendVoice(_ audio: Data) {
+        sendTurn("语音消息") { sessionId in
+            try await api.multipartRequest(
+                "ai/chat/voice/stream", data: audio, filename: "voice.m4a", contentType: "audio/mp4",
+                fields: ["session_id": sessionId], timeout: 180
+            )
+        }
     }
 
-    private var sessionKey: String { "guiwei.chatSession.\(api.address).\(api.accountID.map(String.init) ?? api.username)" }
+    private var sessionKey: String? {
+        api.accountID.map { "guiwei.chatSession.\(GuiWeiServer.publicHTTPS.address).\($0)" }
+    }
+
+    private func restoreSession() -> String {
+        guard let sessionKey, let id = api.accountID else { return "" }
+        let defaults = UserDefaults.standard
+        let legacy = "guiwei.chatSession.\(GuiWeiServer.local.address).\(id)"
+        let current = defaults.string(forKey: sessionKey) ?? defaults.string(forKey: legacy) ?? ""
+        if !current.isEmpty { defaults.set(current, forKey: sessionKey) }
+        defaults.removeObject(forKey: legacy)
+        return current
+    }
 
     private func rememberSession(_ id: String) {
         session = id
-        UserDefaults.standard.set(id, forKey: sessionKey)
-    }
-
-    private func appendReply(_ reply: ChatReply) {
-        rememberSession(reply.sessionId)
-        usage = reply.sessionUsage
-        turns.append(ChatTurn(role: "assistant", content: reply.reply, trace: reply.toolCalls, cards: reply.cards, usage: reply.usage))
+        if let sessionKey { UserDefaults.standard.set(id, forKey: sessionKey) }
     }
 
     private func load(_ requested: String) async {
@@ -232,7 +235,7 @@ struct ChatView: View {
 
     private func restart() {
         session = ""
-        UserDefaults.standard.removeObject(forKey: sessionKey)
+        if let sessionKey { UserDefaults.standard.removeObject(forKey: sessionKey) }
         turns = []
         input = ""
         usage = nil
@@ -242,23 +245,94 @@ struct ChatView: View {
         let message = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !sending, !loading, voice.phase == .idle, !message.isEmpty, status?.chatConfigured != false else { return }
         guard message.count <= 4000 else { api.alert = "每条消息最多 4000 字"; return }
-        let turn = ChatTurn(role: "user", content: message)
-        turns.append(turn)
+        input = ""
+        sendTurn(message) { sessionId in
+            let body = try JSONSerialization.data(withJSONObject: ["message": message, "session_id": sessionId])
+            return try await api.request("ai/chat/stream", method: "POST", body: body, timeout: 180)
+        }
+    }
+
+    private func sendTurn(_ content: String, makeRequest: @escaping (String) async throws -> URLRequest) {
+        guard !sending, !loading else { return }
+        if session.isEmpty { rememberSession(UUID().uuidString.lowercased()) }
+        let sessionId = session
+        let userIndex = turns.count
+        var user = ChatTurn(role: "user", content: content)
+        user.stage = "发送中"
+        turns.append(user)
         sending = true
         composing = false
-        input = ""
         Task {
             defer { sending = false }
+            var assistantIndex: Int?
+            var accepted = false
+            var finished = false
+
+            func showAssistant() -> Int {
+                if let assistantIndex { return assistantIndex }
+                let index = turns.count
+                turns.append(ChatTurn(role: "assistant", content: ""))
+                assistantIndex = index
+                return index
+            }
+
+            func showError(_ message: String) {
+                if let assistantIndex {
+                    turns[assistantIndex].stage = "回复中断"
+                    turns[assistantIndex].error = message
+                } else {
+                    if !accepted { turns[userIndex].stage = "发送失败" }
+                    turns[userIndex].error = message
+                }
+            }
+
+            let interrupted = "连接中断，可稍后在会话记录中查看处理结果。"
             do {
-                let reply: ChatReply = try await api.send("ai/chat", body: [
-                    "message": message,
-                    "session_id": session.isEmpty ? NSNull() : session as Any,
-                ], timeout: 180)
-                appendReply(reply)
+                let request = try await makeRequest(sessionId)
+                try await api.stream(request, as: ChatStreamEvent.self) { event in
+                    guard !finished else { return }
+                    switch event.type {
+                    case .sent:
+                        accepted = true
+                        turns[userIndex].stage = "已发送"
+                        if let id = event.sessionId { rememberSession(id) }
+                    case .parsing:
+                        turns[userIndex].stage = "已发送 · 正在解析"
+                    case .parsed:
+                        turns[userIndex].stage = "已发送 · 解析成功"
+                        turns[userIndex].content = event.text ?? content
+                    case .parseFailed:
+                        turns[userIndex].stage = "已发送 · 解析失败"
+                        showError(event.message ?? "请重新录制语音。")
+                        finished = true
+                    case .thinking, .working:
+                        let index = showAssistant()
+                        turns[index].stage = event.type == .working ? "正在查询或处理数据" : "正在回复"
+                        if event.type == .working { turns[index].content = "" }
+                    case .delta:
+                        let index = showAssistant()
+                        turns[index].content += event.text ?? ""
+                    case .done:
+                        guard let reply = event.chat else { return }
+                        let index = showAssistant()
+                        turns[index].content = reply.reply
+                        turns[index].trace = reply.toolCalls
+                        turns[index].cards = reply.cards
+                        turns[index].usage = reply.usage
+                        turns[index].stage = nil
+                        rememberSession(reply.sessionId)
+                        usage = reply.sessionUsage
+                        finished = true
+                    case .error:
+                        showError(event.message ?? "助手暂时没能完成。")
+                        finished = true
+                    }
+                }
+                if !finished { showError(interrupted) }
+            } catch is CancellationError {
+                return
             } catch {
-                turns.removeAll { $0.id == turn.id }
-                if input.isEmpty { input = message }
-                api.report(error)
+                showError(accepted ? interrupted : error.localizedDescription)
             }
         }
     }

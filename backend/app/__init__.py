@@ -1,9 +1,10 @@
 """Flask 应用工厂。"""
+import re
 from pathlib import Path
 from uuid import uuid4
 
 import click
-from flask import Flask, g, jsonify, request, send_from_directory
+from flask import Flask, abort, g, jsonify, request, send_from_directory
 from werkzeug.exceptions import HTTPException
 
 from app.config import Config
@@ -12,7 +13,7 @@ from app.utils.errors import ApiError
 
 PUBLIC_ENDPOINTS = {"auth.login", "health.check"}
 MEMBER_ENDPOINTS = {
-    "auth.me", "auth.change_password",
+    "auth.me", "auth.change_password", "auth.logout",
     "rooms.list_rooms", "rooms.get_room", "rooms.room_tree",
     "containers.list_containers", "containers.container_tree", "containers.get_container",
     "items.list_items", "items.get_item", "items.create_item", "items.create_items",
@@ -21,11 +22,13 @@ MEMBER_ENDPOINTS = {
     "photos.attach_photo", "photos.set_primary", "photos.detect_photo",
     "photos.analyze_photo", "photos.similar_photos",
     "search.search", "stats.overview", "weather.get_weather",
-    "ai.chat", "ai.voice_chat", "ai.transcribe", "ai.status", "ai.sessions",
+    "ai.chat", "ai.voice_chat", "ai.chat_stream", "ai.voice_chat_stream", "ai.transcribe", "ai.status", "ai.sessions",
     "ai.session_messages", "ai.delete_session",
 }
-
-
+LOCAL_MANAGEMENT_ENDPOINTS = {
+    "auth.create_member", "auth.list_users", "auth.update_user", "auth.set_user_status",
+    "logs.list_logs", "tunnel.status", "ai.prompts", "ai.update_prompt", "ai.reset_prompt",
+}
 
 def create_app(config=None) -> Flask:
     app = Flask(__name__, instance_relative_config=True)
@@ -61,6 +64,7 @@ def create_app(config=None) -> Flask:
 
     _register_blueprints(app)
     _register_auth_guard(app)
+    _register_audit_log(app)
     _register_error_handlers(app)
     _register_cli(app)
     _register_frontend(app)
@@ -112,7 +116,14 @@ def _ensure_schema() -> None:
         db.session.execute(text(f"ALTER TABLE {table} ADD COLUMN {name} {definition}"))
 
     add_column("admins", "role", "VARCHAR(16) NOT NULL DEFAULT 'admin'")
+    add_column("admins", "nickname", "VARCHAR(64) NOT NULL DEFAULT ''")
+    add_column("admins", "household_role", "VARCHAR(16) NOT NULL DEFAULT ''")
+    add_column("admins", "disabled_until", "TIMESTAMP")
+    add_column("admins", "session_version", "INTEGER NOT NULL DEFAULT 0")
     add_column("operation_logs", "actor_id", "INTEGER REFERENCES admins(id)")
+    add_column("operation_logs", "actor_username", "VARCHAR(64) NOT NULL DEFAULT ''")
+    if "operation_logs" in tables:
+        db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_operation_logs_actor_id ON operation_logs (actor_id)"))
     add_column("ai_messages", "user_id", "INTEGER REFERENCES admins(id)")
     if "ai_messages" in tables and "admins" in tables:
         db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_messages_user_id ON ai_messages (user_id)"))
@@ -189,6 +200,7 @@ def _ensure_schema() -> None:
 
 
 def _register_auth_guard(app: Flask) -> None:
+    from app.services import log_service
     from app.utils.auth import authenticate_request
 
     @app.before_request
@@ -200,14 +212,29 @@ def _register_auth_guard(app: Flask) -> None:
         if request.endpoint is None or request.endpoint in PUBLIC_ENDPOINTS:
             return None
         admin, error = authenticate_request()
+        if admin is not None:
+            log_service.set_actor(admin)
         if error:
             return error
-        g.admin = admin
+        if request.endpoint in LOCAL_MANAGEMENT_ENDPOINTS and not _local_management_request(app):
+            abort(404)
         if admin.role == "member" and request.endpoint not in MEMBER_ENDPOINTS:
             raise ApiError("此功能由管理员管理", 403)
         if admin.role == "member" and request.endpoint == "photos.list_photos" and request.args.get("item_id", type=int) is None:
             raise ApiError("此功能由管理员管理", 403)
         return None
+
+
+def _register_audit_log(app: Flask) -> None:
+    from app.services import log_service
+
+    @app.after_request
+    def _audit(response):
+        try:
+            log_service.record_request(response.status_code)
+        except Exception:
+            app.logger.exception("未能登记请求操作日志")
+        return response
 
 
 def _register_error_handlers(app: Flask) -> None:
@@ -330,7 +357,7 @@ def _register_cli(app: Flask) -> None:
 
 
 def _register_frontend(app: Flask) -> None:
-    """可选：由 Flask 托管构建后的 Vue 前端（单机部署）。"""
+    """可选：仅在本机托管构建后的管理后台。"""
     if not app.config.get("SERVE_FRONTEND"):
         return
     dist = Path(app.root_path).parent.parent / "frontend" / "dist"
@@ -341,6 +368,8 @@ def _register_frontend(app: Flask) -> None:
     @app.route("/", defaults={"path": ""})
     @app.route("/<path:path>")
     def spa(path: str):
+        if not _local_management_request(app):
+            abort(404)
         if path.startswith(("api/", "uploads/")):
             return jsonify({"code": 404, "message": "接口不存在", "data": None}), 404
         target = dist / path
@@ -349,3 +378,13 @@ def _register_frontend(app: Flask) -> None:
         response = send_from_directory(str(dist), "index.html")
         response.headers["Cache-Control"] = "no-cache"
         return response
+
+
+def _local_management_request(app: Flask) -> bool:
+    return (
+        request.environ.get("guiwei.local_management", app.testing)
+        and request.remote_addr in {"127.0.0.1", "::1"}
+        and bool(re.fullmatch(
+            r"(?:localhost|127\.0\.0\.1|\[::1\])(?::[0-9]+)?", request.host, re.IGNORECASE
+        ))
+    )

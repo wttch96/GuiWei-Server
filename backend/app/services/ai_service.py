@@ -7,12 +7,14 @@ import json
 import time
 import uuid
 from datetime import date
+from contextlib import contextmanager
+from threading import Lock
 
 import requests
 from flask import current_app
 
 from app.extensions import db
-from app.models import AiMessage
+from app.models import Admin, AiMessage
 from app.services import prompt_service, vision_service, weather_service
 from app.utils.errors import ApiError
 from app.utils.serialize import dumps, iso, loads
@@ -277,10 +279,11 @@ def list_sessions(user_id: int, limit: int = 100) -> list[dict]:
 
 def delete_session(session_id: str, user_id: int) -> dict:
     sid = (session_id or "")[:64]
-    deleted = AiMessage.query.filter_by(session_id=sid, user_id=user_id).delete(
-        synchronize_session=False
-    )
-    db.session.commit()
+    with session_operation(sid, user_id):
+        deleted = AiMessage.query.filter_by(session_id=sid, user_id=user_id).delete(
+            synchronize_session=False
+        )
+        db.session.commit()
     if not deleted:
         raise ApiError("会话不存在", 404)
     return {"session_id": sid, "deleted": deleted}
@@ -349,7 +352,37 @@ def _extract_cards(trace: list[dict]) -> list[dict]:
     return cards
 
 
-def chat(message: str, session_id: str | None, *, user_id: int, role: str) -> dict:
+_sessions_lock = Lock()
+_active_sessions: set[tuple[int, str]] = set()
+
+
+def normalize_session(session_id: str | None) -> str:
+    return (session_id or uuid.uuid4().hex)[:64]
+
+
+@contextmanager
+def session_operation(session_id: str, user_id: int):
+    key = (user_id, session_id)
+    with _sessions_lock:
+        if key in _active_sessions:
+            raise ApiError("此会话正在处理上一条消息", 409)
+        _active_sessions.add(key)
+    try:
+        yield
+    finally:
+        with _sessions_lock:
+            _active_sessions.remove(key)
+
+
+def chat(message: str, session_id: str | None, *, user: Admin) -> dict:
+    sid = normalize_session(session_id)
+    with session_operation(sid, user.id):
+        for event in chat_events(message, sid, user=user, streaming=False):
+            if event["type"] == "done":
+                return event["chat"]
+
+
+def chat_events(message: str, session_id: str, *, user: Admin, streaming: bool = True):
     from langchain_core.messages import HumanMessage, SystemMessage, ToolMessage
 
     from app.tools import get_tools
@@ -364,15 +397,12 @@ def chat(message: str, session_id: str | None, *, user_id: int, role: str) -> di
     if len(message) > 4000:
         raise ApiError("单条消息不能超过 4000 字", 422)
 
-    session_id = (session_id or uuid.uuid4().hex)[:64]
+    user_id = user.id
+    role = user.role
     tools = get_tools(role)
     tool_map = {tool.name: tool for tool in tools}
 
-    system_prompt = (
-        prompt_service.get_chat_prompt()
-        .replace("{today}", _today())
-        .replace("{weather}", weather_service.prompt_context())
-    )
+    system_prompt = prompt_service.get_chat_prompt(user, today=_today(), weather=weather_service.prompt_context())
     if role == "member":
         system_prompt += (
             "\n当前是家庭成员模式。用日常语言简洁回答，不展示工具名、调用细节或服务配置。"
@@ -392,7 +422,16 @@ def chat(message: str, session_id: str | None, *, user_id: int, role: str) -> di
 
     try:
         for step in range(max_iterations):
-            ai_message = bound.invoke(messages)
+            if streaming:
+                ai_message = None
+                for chunk in bound.stream(messages, stream_usage=True):
+                    ai_message = chunk if ai_message is None else ai_message + chunk
+                    if text := _content_to_text(chunk.content):
+                        yield {"type": "delta", "text": text}
+                if ai_message is None:
+                    raise RuntimeError("模型没有返回消息")
+            else:
+                ai_message = bound.invoke(messages)
             step_usage = _extract_usage(ai_message)
             _merge_usage(usage_total, step_usage)
             usage_total["llm_calls"] += 1
@@ -402,6 +441,8 @@ def chat(message: str, session_id: str | None, *, user_id: int, role: str) -> di
             if not tool_calls:
                 final = _content_to_text(ai_message.content)
                 break
+            if streaming:
+                yield {"type": "working"}
             for call in tool_calls:
                 name = call.get("name") or ""
                 args = call.get("args") or {}
@@ -431,6 +472,8 @@ def chat(message: str, session_id: str | None, *, user_id: int, role: str) -> di
                         name=name,
                     )
                 )
+            if streaming:
+                yield {"type": "thinking"}
         else:
             final = "已达到最大工具调用轮数，操作可能没有全部完成。请拆分需求后重试。"
     except Exception as exc:
@@ -454,11 +497,11 @@ def chat(message: str, session_id: str | None, *, user_id: int, role: str) -> di
     )
     db.session.commit()
 
-    return {
+    yield {"type": "done", "chat": {
         "session_id": session_id,
         "reply": final,
         "tool_calls": trace,
         "cards": _extract_cards(trace),
         "usage": usage_total,
         "session_usage": session_usage(session_id, user_id),
-    }
+    }}

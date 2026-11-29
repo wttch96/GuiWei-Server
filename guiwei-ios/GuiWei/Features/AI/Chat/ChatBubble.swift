@@ -7,18 +7,23 @@ struct ChatBubble: View {
 
     var body: some View {
         if turn.role == "user" {
-            Text(turn.content)
-                .textSelection(.enabled)
-                .padding(12)
-                .background(palette.accent.opacity(0.15), in: .rect(cornerRadius: 12))
+            VStack(alignment: .trailing, spacing: 5) {
+                Text(turn.content)
+                    .textSelection(.enabled)
+                    .padding(12)
+                    .background(palette.accent.opacity(0.15), in: .rect(cornerRadius: 12))
+                progress
+            }
                 .frame(maxWidth: .infinity, alignment: .trailing)
                 .padding(.leading, 38)
         } else {
             VStack(alignment: .leading, spacing: 10) {
                 Label("归位助手", systemImage: "sparkles")
                     .font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
-                NativeMarkdown(text: turn.content)
-                    .textSelection(.enabled)
+                if !turn.content.isEmpty {
+                    NativeMarkdown(text: turn.content).textSelection(.enabled)
+                }
+                progress
                 ForEach(turn.cards) { item in
                     NavigationLink(value: Route.item(item.id)) { card(item) }
                         .buttonStyle(.plain)
@@ -52,6 +57,19 @@ struct ChatBubble: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 13))
             .padding(.trailing, 18)
+        }
+    }
+
+    @ViewBuilder private var progress: some View {
+        if let stage = turn.stage {
+            Text(stage)
+                .font(.caption)
+                .foregroundStyle(turn.error == nil ? Color.secondary : Color.orange)
+        }
+        if let error = turn.error {
+            Text(error)
+                .font(.caption)
+                .foregroundStyle(.orange)
         }
     }
 

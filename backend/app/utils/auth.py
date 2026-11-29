@@ -22,6 +22,7 @@ def create_access_token(admin: Admin) -> tuple[str, int]:
         "sub": str(admin.id),
         "username": admin.username,
         "role": admin.role,
+        "session_version": admin.session_version,
         "iat": now,
         "exp": now + timedelta(hours=expires_hours),
     }
@@ -72,7 +73,11 @@ def authenticate_request():
 
     admin = db.session.get(Admin, admin_id)
     if not admin or admin.role not in {"admin", "member"}:
-        return None, _unauthorized("管理员账号不存在")
+        return None, _unauthorized("账号不存在")
+    if admin.is_disabled:
+        return admin, _unauthorized("账号暂时停用")
+    if payload.get("session_version", 0) != admin.session_version:
+        return admin, _unauthorized("登录已失效，请重新登录")
     return admin, None
 
 
@@ -81,6 +86,8 @@ def admin_public(admin: Admin) -> dict:
         "id": admin.id,
         "username": admin.username,
         "role": admin.role,
+        "nickname": admin.nickname,
+        "household_role": admin.household_role,
         "created_at": iso(admin.created_at),
         "last_login_at": iso(admin.last_login_at),
     }

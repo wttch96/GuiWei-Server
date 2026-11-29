@@ -4,7 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { ArrowDown, Expand, Fold, MagicStick } from '@element-plus/icons-vue'
 import { useAuthStore } from '../stores/auth'
-import { changePassword, createMember } from '../api/auth'
+import { changePassword, logout } from '../api/auth'
 import { getAiBalance } from '../api/ai'
 import SideNav from '../components/SideNav.vue'
 
@@ -14,9 +14,6 @@ const store = useAuthStore()
 
 const collapsed = ref(false)
 const mainRef = ref()
-const memberVisible = ref(false)
-const memberSaving = ref(false)
-const memberForm = reactive({ username: '', password: '' })
 const pwdVisible = ref(false)
 const pwdSaving = ref(false)
 const pwdRef = ref()
@@ -100,25 +97,11 @@ async function submitPassword() {
   }
 }
 
-async function submitMember() {
-  if (!memberForm.username.trim() || memberForm.password.length < 15) return
-  memberSaving.value = true
-  try {
-    await createMember({ username: memberForm.username.trim(), password: memberForm.password })
-    ElMessage.success('成员账号已创建，可以在归位登录')
-    memberVisible.value = false
-  } finally {
-    memberSaving.value = false
-  }
-}
-
-function onCommand(command) {
-  if (command === 'member') {
-    Object.assign(memberForm, { username: '', password: '' })
-    memberVisible.value = true
-  }
+async function onCommand(command) {
+  if (command === 'users') router.push({ name: 'users' })
   if (command === 'password') openPassword()
   if (command === 'logout') {
+    await logout().catch(() => {})
     store.logout()
     router.replace('/login')
   }
@@ -200,7 +183,7 @@ watch(
             </button>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item v-if="store.isAdmin" command="member">添加家庭成员</el-dropdown-item>
+                <el-dropdown-item v-if="store.isAdmin" command="users">用户管理</el-dropdown-item>
                 <el-dropdown-item command="password">修改密码</el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
               </el-dropdown-menu>
@@ -213,24 +196,6 @@ watch(
         <router-view />
       </el-main>
     </el-container>
-
-    <el-dialog v-model="memberVisible" title="添加家庭成员" width="420px" append-to-body
-      @closed="memberForm.password = ''">
-      <el-form label-position="top" @submit.prevent="submitMember">
-        <el-form-item label="成员账号">
-          <el-input v-model="memberForm.username" maxlength="64" autocomplete="off" />
-        </el-form-item>
-        <el-form-item label="初始密码（至少 15 个字符）">
-          <el-input v-model="memberForm.password" type="password" maxlength="128" autocomplete="new-password" show-password />
-        </el-form-item>
-      </el-form>
-      <template #footer>
-        <el-button @click="memberVisible = false">取消</el-button>
-        <el-button type="primary" :loading="memberSaving"
-          :disabled="!memberForm.username.trim() || memberForm.password.length < 15"
-          @click="submitMember">创建成员</el-button>
-      </template>
-    </el-dialog>
 
     <el-dialog v-model="pwdVisible" title="修改密码" width="420px" append-to-body>
       <el-form ref="pwdRef" :model="pwdForm" :rules="pwdRules" label-position="top">

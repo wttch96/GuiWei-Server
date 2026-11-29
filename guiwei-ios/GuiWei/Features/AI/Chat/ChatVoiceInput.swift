@@ -3,7 +3,7 @@ import Observation
 
 @MainActor @Observable final class ChatVoiceInput {
     enum Phase {
-        case idle, requesting, recording, sending
+        case idle, requesting, recording
     }
 
     private(set) var phase = Phase.idle
@@ -12,7 +12,7 @@ import Observation
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var limit: Task<Void, Never>?
 
-    func start(using api: GuiWeiAPI, maxSeconds: Int, submit: @escaping (Data) async throws -> Void) {
+    func start(using api: GuiWeiAPI, maxSeconds: Int, submit: @escaping (Data) -> Void) {
         guard phase == .idle else { return }
         phase = .requesting
         operation = Task {
@@ -38,21 +38,16 @@ import Observation
         }
     }
 
-    func finish(using api: GuiWeiAPI, submit: @escaping (Data) async throws -> Void) {
+    func finish(using api: GuiWeiAPI, submit: (Data) -> Void) {
         guard phase == .recording, let url = recordingURL else { return }
         stopRecording()
-        phase = .sending
-        Task {
-            defer {
-                try? FileManager.default.removeItem(at: url)
-                phase = .idle
-            }
-            do {
-                let audio = try Data(contentsOf: url)
-                try await submit(audio)
-            } catch {
-                api.report(error)
-            }
+        phase = .idle
+        defer { try? FileManager.default.removeItem(at: url) }
+        do {
+            let audio = try Data(contentsOf: url)
+            submit(audio)
+        } catch {
+            api.report(error)
         }
     }
 

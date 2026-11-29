@@ -3,7 +3,9 @@ import Foundation
 struct ChatTurn: Identifiable {
     let id = UUID()
     let role: String
-    let content: String
+    var content: String
+    var stage: String?
+    var error: String?
     var trace: [ChatTrace] = []
     var cards: [ChatCard] = []
     var usage: TokenUsage?

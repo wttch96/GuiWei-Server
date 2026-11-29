@@ -75,10 +75,22 @@ const routes = [
         meta: { title: '图片管理' },
       },
       {
+        path: 'users',
+        name: 'users',
+        component: () => import('../views/UsersView.vue'),
+        meta: { title: '用户管理', adminOnly: true },
+      },
+      {
         path: 'logs',
         name: 'logs',
         component: () => import('../views/LogsView.vue'),
         meta: { title: '操作日志' },
+      },
+      {
+        path: 'tunnel',
+        name: 'tunnel',
+        component: () => import('../views/TunnelStatusView.vue'),
+        meta: { title: '内网穿透' },
       },
     ],
   },
@@ -103,7 +115,7 @@ router.beforeEach(async (to) => {
     if (!auth.admin?.role) {
       try { await auth.fetchMe() } catch { auth.logout(); return { name: 'login' } }
     }
-    if (!auth.isAdmin && ['categories', 'tags', 'ai-prompts', 'photos', 'logs'].includes(to.name)) {
+    if (!auth.isAdmin && (to.meta.adminOnly || ['categories', 'tags', 'ai-prompts', 'photos', 'logs', 'tunnel'].includes(to.name))) {
       return { name: 'dashboard' }
     }
   }

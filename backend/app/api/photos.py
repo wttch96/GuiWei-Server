@@ -1,5 +1,5 @@
 """照片上传、下载、关联与 AI 识图。"""
-from flask import Blueprint, current_app, request, send_file
+from flask import Blueprint, current_app, g, request, send_file
 
 from app.extensions import db
 from app.schemas.common import int_arg, parse_body
@@ -113,7 +113,7 @@ def detect_photo(photo_id: int):
 def analyze_photo(photo_id: int):
     body = parse_body(PhotoAnalyzeIn, optional=True)
     photo = photo_service.get_photo(photo_id)
-    suggestion = vision_service.analyze_photo(photo)
+    suggestion = vision_service.analyze_photo(photo, user=g.admin)
     db.session.commit()  # 先保存识图结果，避免建物品失败时丢失
 
     # 描述匹配是增强功能，失败时不影响识图与入库

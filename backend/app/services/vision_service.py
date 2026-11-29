@@ -12,7 +12,7 @@ from pathlib import Path
 import requests
 from flask import current_app
 
-from app.models import COLOR_FAMILIES, Photo
+from app.models import COLOR_FAMILIES, Admin, Photo
 from app.services import photo_service, prompt_service
 from app.utils.errors import ApiError
 from app.utils.serialize import dumps
@@ -131,7 +131,7 @@ def _normalize(result: dict, raw_content: str) -> dict:
     }
 
 
-def analyze_photo(photo: Photo) -> dict:
+def analyze_photo(photo: Photo, *, user: Admin | None = None) -> dict:
     if not is_configured():
         raise ApiError(
             "未配置视觉模型。请设置 DEEPSEEK_API_KEY，或在 .env 中配置 VISION_API_BASE / VISION_API_KEY / VISION_MODEL（需为 OpenAI 兼容的多模态接口）",
@@ -152,7 +152,7 @@ def analyze_photo(photo: Photo) -> dict:
             {
                 "role": "user",
                 "content": [
-                    {"type": "text", "text": prompt_service.get_vision_prompt()},
+                    {"type": "text", "text": prompt_service.get_vision_prompt(user)},
                     {"type": "image_url", "image_url": {"url": data_url}},
                 ],
             }

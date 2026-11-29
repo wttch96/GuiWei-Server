@@ -45,7 +45,9 @@ struct LoginView: View {
         }
         .scrollDismissesKeyboard(.interactively)
         .background(Color(uiColor: .systemGroupedBackground).ignoresSafeArea())
-        .onAppear { username = api.username }
+        .onAppear {
+            username = api.username
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 password = ""
@@ -77,7 +79,7 @@ struct LoginView: View {
     private var credentialsForm: some View {
         VStack(alignment: .leading, spacing: 15) {
             VStack(alignment: .leading, spacing: 6) {
-                Text("管理员账号").font(.subheadline.weight(.medium))
+                Text("账号").font(.subheadline.weight(.medium))
                 TextField("账号", text: $username)
                     .textContentType(.username).textInputAutocapitalization(.never)
                     .autocorrectionDisabled().focused($focus, equals: .username)
@@ -109,7 +111,7 @@ struct LoginView: View {
     }
 
     private func signIn() {
-        guard !username.isEmpty, !password.isEmpty else { return }
+        guard !busy, !username.isEmpty, !password.isEmpty else { return }
         let credentials = (username, password)
         authenticate { try await api.signIn(username: credentials.0, password: credentials.1) }
     }
@@ -122,10 +124,6 @@ struct LoginView: View {
             defer { busy = false }
             do {
                 try await action()
-            } catch let error as URLError where [
-                .cannotFindHost, .cannotConnectToHost, .dnsLookupFailed, .notConnectedToInternet, .timedOut
-            ].contains(error.code) {
-                api.alert = "无法连接归位服务，请确认后端已启动且设备与服务器在同一局域网。"
             } catch {
                 api.report(error)
             }

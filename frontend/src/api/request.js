@@ -6,6 +6,12 @@ const request = axios.create({
   timeout: 60000,
 })
 
+export function clearExpiredSession() {
+  localStorage.removeItem('guiwei_token')
+  localStorage.removeItem('guiwei_admin')
+  if (!window.location.pathname.startsWith('/login')) window.location.replace('/login')
+}
+
 request.interceptors.request.use((config) => {
   const token = localStorage.getItem('guiwei_token')
   if (token) {
@@ -32,11 +38,7 @@ request.interceptors.response.use(
     const isLoginRequest = error.config?.url?.includes('/auth/login')
 
     if (status === 401 && !isLoginRequest) {
-      localStorage.removeItem('guiwei_token')
-      localStorage.removeItem('guiwei_admin')
-      if (!window.location.pathname.startsWith('/login')) {
-        window.location.replace('/login')
-      }
+      clearExpiredSession()
     }
     ElMessage.error(message)
     return Promise.reject(error)

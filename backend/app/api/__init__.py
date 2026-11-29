@@ -5,6 +5,7 @@ from app.api import (
     categories,
     containers,
     health,
+    ios_releases,
     items,
     logs,
     photos,
@@ -12,6 +13,7 @@ from app.api import (
     search,
     stats,
     tags,
+    tunnel,
     weather,
 )
 
@@ -19,6 +21,7 @@ from app.api import (
 def register_blueprints(app) -> None:
     for module in (
         health,
+        ios_releases,
         auth,
         rooms,
         containers,
@@ -28,6 +31,7 @@ def register_blueprints(app) -> None:
         photos,
         ai,
         stats,
+        tunnel,
         logs,
         search,
         weather,

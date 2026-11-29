@@ -1,16 +1,21 @@
 <script setup>
 import { onMounted, reactive, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { Refresh } from '@element-plus/icons-vue'
+import { listUsers } from '../api/auth'
 import { listLogs } from '../api/logs'
 import { formatDate, prettyJson } from '../utils/format'
 
 const loading = ref(false)
+const route = useRoute()
 const rows = ref([])
+const users = ref([])
 const total = ref(0)
 const page = ref(1)
 const pageSize = ref(20)
 
 const filters = reactive({
+  actor_id: Number(route.query.actor_id) || null,
   entity_type: '',
   source: '',
 })
@@ -24,10 +29,13 @@ const ENTITY_OPTIONS = [
   { value: 'photo', label: '照片' },
   { value: 'support', label: '使用故障' },
   { value: 'security', label: '登录安全' },
+  { value: 'account', label: '账号' },
+  { value: 'admin', label: '登录记录' },
+  { value: 'request', label: '接口请求' },
 ]
 
 const SOURCE_OPTIONS = [
-  { value: 'api', label: '后台操作' },
+  { value: 'api', label: 'API 请求' },
   { value: 'ai', label: 'AI 操作' },
   { value: 'system', label: '系统' },
 ]
@@ -35,6 +43,14 @@ const SOURCE_OPTIONS = [
 const ACTION_LABELS = {
   request_failed: '请求失败',
   login_failed: '登录失败',
+  login: '登录',
+  logout: '退出登录',
+  request: '访问接口',
+  create_member: '添加成员',
+  update_account: '编辑账号',
+  disable_account: '停用账号',
+  enable_account: '恢复账号',
+  change_password: '修改密码',
   create: '创建',
   update: '更新',
   delete: '删除',
@@ -74,6 +90,7 @@ async function load() {
   loading.value = true
   try {
     const params = { page: page.value, page_size: pageSize.value }
+    if (filters.actor_id) params.actor_id = filters.actor_id
     if (filters.entity_type) params.entity_type = filters.entity_type
     if (filters.source) params.source = filters.source
     const data = await listLogs(params)
@@ -101,13 +118,17 @@ function onSizeChange(value) {
 }
 
 function reset() {
+  filters.actor_id = null
   filters.entity_type = ''
   filters.source = ''
   page.value = 1
   load()
 }
 
-onMounted(load)
+onMounted(async () => {
+  const [result] = await Promise.allSettled([listUsers(), load()])
+  if (result.status === 'fulfilled') users.value = result.value
+})
 </script>
 
 <template>
@@ -115,13 +136,18 @@ onMounted(load)
     <div class="page-head">
       <div>
         <h1 class="page-title">操作日志</h1>
-        <p class="page-sub">记录后台与 AI 对数据的每一次改动，方便回溯</p>
+        <p class="page-sub">按操作者查看登录、接口请求结果和数据改动</p>
       </div>
       <el-button :icon="Refresh" @click="load">刷新</el-button>
     </div>
 
     <section class="panel filter-panel">
       <div class="toolbar">
+        <el-select v-model="filters.actor_id" placeholder="全部账号" clearable filterable style="width: 180px"
+          @change="search">
+          <el-option v-for="user in users" :key="user.id" :value="user.id"
+            :label="user.nickname ? `${user.nickname}（${user.username}）` : user.username" />
+        </el-select>
         <el-select
           v-model="filters.entity_type"
           placeholder="全部对象"
@@ -170,7 +196,12 @@ onMounted(load)
             <span class="mono time-cell">{{ formatDate(row.created_at, 'YYYY-MM-DD HH:mm:ss') }}</span>
           </template>
         </el-table-column>
-        <el-table-column prop="actor_id" label="账号 ID" width="90" />
+        <el-table-column label="操作者" min-width="125" show-overflow-tooltip>
+          <template #default="{ row }">
+            <template v-if="row.actor_id">{{ row.actor_username }} <span class="muted">#{{ row.actor_id }}</span></template>
+            <span v-else class="muted">—</span>
+          </template>
+        </el-table-column>
         <el-table-column label="来源" width="100">
           <template #default="{ row }">
             <el-tag size="small" effect="plain" :type="sourceType(row.source)">
@@ -181,6 +212,13 @@ onMounted(load)
         <el-table-column label="操作" width="110">
           <template #default="{ row }">
             <span class="action-cell">{{ actionLabel(row.action) }}</span>
+          </template>
+        </el-table-column>
+        <el-table-column label="HTTP 状态" width="100">
+          <template #default="{ row }">
+            <el-tag v-if="row.detail?.status" size="small" effect="plain"
+              :type="row.detail.status >= 400 ? 'danger' : 'success'">{{ row.detail.status }}</el-tag>
+            <span v-else class="muted">—</span>
           </template>
         </el-table-column>
         <el-table-column label="对象" width="150">

@@ -6,6 +6,7 @@ import {
   Box,
   Camera,
   Collection,
+  Connection,
   DataBoard,
   Document,
   EditPen,
@@ -13,6 +14,7 @@ import {
   MagicStick,
   Picture,
   PriceTag,
+  User,
 } from '@element-plus/icons-vue'
 
 defineProps({
@@ -43,14 +45,16 @@ const groups = [
   {
     title: '系统管理',
     entries: [
+      { path: '/users', title: '用户管理', icon: User },
       { path: '/ai/prompts', title: 'AI 提示词', icon: EditPen },
       { path: '/logs', title: '操作日志', icon: Document },
+      { path: '/tunnel', title: '内网穿透', icon: Connection },
     ],
   },
 ]
 const visibleGroups = computed(() => auth.isAdmin ? groups : groups.map(group => ({
   ...group,
-  entries: group.entries.filter(entry => !['/categories', '/tags', '/photos', '/logs', '/ai/prompts'].includes(entry.path)),
+  entries: group.entries.filter(entry => group.title !== '系统管理' && !['/categories', '/tags', '/photos'].includes(entry.path)),
 })).filter(group => group.entries.length))
 const activeMenu = computed(() => route.path.startsWith('/rooms/') ? '/rooms' : route.path)
 </script>

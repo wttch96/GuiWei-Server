@@ -11,6 +11,17 @@ struct DashboardView: View {
     var body: some View {
         List {
             Section {
+                LabeledContent("当前连接") {
+                    if let connection = api.connection {
+                        Label(connection.title, systemImage: connection == .local ? "wifi" : "globe")
+                            .foregroundStyle(palette.accent)
+                    } else {
+                        Label(api.checkingConnection ? "正在连接" : "离线", systemImage: "wifi.slash")
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 12)], spacing: 12) {
                     stat("房间", "house", overview?.counts["rooms"], palette.accent)
                     stat("容器", "archivebox", overview?.counts["containers"], .blue)

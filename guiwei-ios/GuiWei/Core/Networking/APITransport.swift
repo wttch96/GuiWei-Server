@@ -60,6 +60,31 @@ struct APITransport {
         return (data, response)
     }
 
+    func stream(for request: URLRequest) async throws -> (URLSession.AsyncBytes, HTTPURLResponse) {
+        let (bytes, rawResponse) = try await session.bytes(for: request)
+        guard let response = rawResponse as? HTTPURLResponse else { throw APIError(message: "服务器响应无效") }
+        return (bytes, response)
+    }
+
+    func decodeEvent<Event: Decodable>(_ line: String, as type: Event.Type) throws -> Event {
+        try decoder.decode(type, from: Data(line.utf8))
+    }
+
+    func reroute(_ request: URLRequest, to address: String) throws -> URLRequest {
+        guard let url = request.url,
+              var components = URLComponents(url: url, resolvingAgainstBaseURL: false),
+              let destination = URLComponents(string: address) else {
+            throw APIError(message: "服务器地址无效")
+        }
+        components.scheme = destination.scheme
+        components.host = destination.host
+        components.port = destination.port
+        guard let newURL = components.url else { throw APIError(message: "服务器地址无效") }
+        var updated = request
+        updated.url = newURL
+        return updated
+    }
+
     func decode<Value: Decodable>(_ data: Data, response: HTTPURLResponse) throws -> Value {
         let status = try? decoder.decode(ResponseStatus.self, from: data)
         guard (200..<300).contains(response.statusCode), status?.code == 0 else {

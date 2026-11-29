@@ -228,7 +228,7 @@ def test_analyze_photo_creates_item(client, auth, png_bytes, monkeypatch):
         "raw_content": "{}",
     }
 
-    def fake_analyze(photo_obj):
+    def fake_analyze(photo_obj, *, user=None):
         photo_obj.ai_text = json.dumps(suggestion, ensure_ascii=False)
         photo_obj.ai_result = json.dumps(suggestion, ensure_ascii=False)
         return suggestion
@@ -289,7 +289,7 @@ def test_analyze_returns_similar_items(client, auth, png_bytes, monkeypatch):
         "raw_content": "{}",
     }
 
-    def fake_analyze(photo_obj):
+    def fake_analyze(photo_obj, *, user=None):
         photo_obj.ai_text = json.dumps(suggestion, ensure_ascii=False)
         photo_obj.ai_result = json.dumps(suggestion, ensure_ascii=False)
         return suggestion
@@ -343,7 +343,7 @@ def test_analyze_without_json_body(client, auth, png_bytes, monkeypatch):
         "raw_content": "{}",
     }
     monkeypatch.setattr(
-        vision_service, "analyze_photo", lambda photo_obj: suggestion
+        vision_service, "analyze_photo", lambda photo_obj, *, user=None: suggestion
     )
 
     response = client.post(f"/api/photos/{photo['id']}/analyze", headers=auth)
@@ -363,7 +363,7 @@ def test_analyze_without_vision_config_returns_503(client, auth, png_bytes):
 def test_vision_uses_deepseek_multimodal_payload(
     client, auth, png_bytes, app, monkeypatch
 ):
-    from app.services import photo_service, vision_service
+    from app.services import vision_service
 
     app.config.update(
         VISION_API_BASE="https://api.deepseek.com",
@@ -400,8 +400,19 @@ def test_vision_uses_deepseek_multimodal_payload(
 
     monkeypatch.setattr(vision_service.requests, "post", fake_post)
 
-    with app.app_context():
-        result = vision_service.analyze_photo(photo_service.get_photo(photo["id"]))
+    account_id = client.get("/api/auth/me", headers=auth).json["data"]["id"]
+    assert client.put(
+        f"/api/auth/users/{account_id}", headers=auth,
+        json={"username": "admin", "nickname": "星星", "household_role": "家庭成员"},
+    ).status_code == 200
+    default = client.post(f"/api/photos/{photo['id']}/analyze", headers=auth)
+    assert default.status_code == 200
+    assert "星星" not in captured["payload"]["messages"][0]["content"][0]["text"]
+
+    prompt = "只输出 JSON，保留 color_family 字段。{user_profile}"
+    assert client.put("/api/ai/prompts/vision", headers=auth, json={"content": prompt}).status_code == 200
+    result = client.post(f"/api/photos/{photo['id']}/analyze", headers=auth)
+    assert result.status_code == 200
 
     assert captured["url"] == "https://api.deepseek.com/chat/completions"
     assert captured["payload"]["model"] == "deepseek-flash"
@@ -409,9 +420,10 @@ def test_vision_uses_deepseek_multimodal_payload(
     blocks = captured["payload"]["messages"][0]["content"]
     assert blocks[0]["type"] == "text"
     assert "color_family" in blocks[0]["text"]
+    assert all(value in blocks[0]["text"] for value in ("admin", "星星", "家庭成员"))
     assert blocks[1]["type"] == "image_url"
     assert blocks[1]["image_url"]["url"].startswith("data:image/png;base64,")
-    assert result["name"] == "测试物品"
+    assert result.json["data"]["suggestion"]["name"] == "测试物品"
 
 
 def test_normalize_color_family():

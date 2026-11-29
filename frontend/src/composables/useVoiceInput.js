@@ -26,13 +26,13 @@ export function useVoiceInput(submit) {
   }
 
   function cancelRecording() {
-    if (voicePhase.value !== 'sending') releaseCapture()
+    releaseCapture()
   }
 
   function finishRecording() {
     if (voicePhase.value !== 'recording') return
     clearTimeout(active.timer)
-    voicePhase.value = 'sending'
+    voicePhase.value = 'finishing'
     if (active.recorder.state === 'recording') active.recorder.stop()
   }
 
@@ -69,26 +69,20 @@ export function useVoiceInput(submit) {
         releaseCapture()
         ElMessage.error('录音已中断，请重新录制')
       }
-      recorder.onstop = async () => {
+      recorder.onstop = () => {
         if (active !== capture) return
-        if (voicePhase.value !== 'sending') {
-          releaseCapture()
+        const finished = voicePhase.value === 'finishing'
+        releaseCapture()
+        if (!finished) {
           ElMessage.error('录音已中断，请重新录制')
           return
         }
-        stopTracks(stream)
-        try {
-          if (!chunks.length) {
-            ElMessage.warning('录音为空，请重新录制')
-            return
-          }
-          const audio = new Blob(chunks, { type: mimeType.split(';')[0] })
-          await submit(audio, `voice.${audioFormats[mimeType]}`)
-        } catch {
-          // 请求层显示服务端错误。
-        } finally {
-          if (active === capture) releaseCapture()
+        if (!chunks.length) {
+          ElMessage.warning('录音为空，请重新录制')
+          return
         }
+        const audio = new Blob(chunks, { type: mimeType.split(';')[0] })
+        submit(audio, `voice.${audioFormats[mimeType]}`)
       }
       recorder.start()
       voicePhase.value = 'recording'

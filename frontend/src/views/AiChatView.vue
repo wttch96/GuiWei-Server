@@ -1,5 +1,5 @@
 <script setup>
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
@@ -16,8 +16,8 @@ import {
   Tools,
 } from '@element-plus/icons-vue'
 import {
-  chat,
-  chatWithAudio,
+  streamChat,
+  streamVoiceChat,
   getAiStatus,
   getSessionMessages,
   getSessions,
@@ -57,6 +57,8 @@ const sessionUsage = ref(emptyUsage())
 const userInitial = computed(() => (auth.adminName || '管').slice(0, 1).toUpperCase())
 const { voicePhase, startRecording, finishRecording, cancelRecording } = useVoiceInput(sendVoice)
 const voiceBusy = computed(() => voicePhase.value !== 'idle')
+let activeStream
+let scrollFrame
 
 function toggleRecording() {
   if (voicePhase.value === 'recording') {
@@ -133,55 +135,118 @@ function rememberSession(id) {
   localStorage.setItem(SESSION_KEY, id)
 }
 
-function appendReply(result) {
-  rememberSession(result.session_id)
-  messages.value.push({
-    role: 'assistant',
-    content: result.reply,
-    tool_calls: result.tool_calls || [],
-    cards: result.cards || [],
-    usage: result.usage || null,
+function followStream() {
+  if (scrollFrame) return
+  scrollFrame = requestAnimationFrame(() => {
+    scrollFrame = undefined
+    scrollToBottom()
   })
-  sessionUsage.value = result.session_usage || sumUsage(
-    messages.value.filter((row) => row.role === 'assistant').map((row) => row.usage),
-  )
 }
 
-async function sendVoice(audio, filename) {
+async function sendTurn(content, openStream) {
   if (!sessionId.value) rememberSession(crypto.randomUUID())
-  const result = await chatWithAudio(audio, filename, sessionId.value)
-  messages.value.push({ role: 'user', content: result.text })
-  appendReply(result.chat)
-  await scrollToBottom()
+  const stream = new AbortController()
+  activeStream = stream
+  const user = reactive({ role: 'user', content, stage: '发送中' })
+  const assistant = reactive({ role: 'assistant', content: '' })
+  let accepted = false
+  let replying = false
+  let finished = false
+  function showAssistant() {
+    if (!replying) {
+      messages.value.push(assistant)
+      replying = true
+    }
+  }
+  function showError(message) {
+    const target = replying ? assistant : user
+    target.error = message
+    target.stage = replying ? '回复中断' : accepted ? user.stage : '发送失败'
+  }
+  messages.value.push(user)
+  sending.value = true
+  followStream()
+  try {
+    await openStream(sessionId.value, (event) => {
+      if (finished || activeStream !== stream) return
+      switch (event.type) {
+        case 'sent':
+          accepted = true
+          user.stage = '已发送'
+          rememberSession(event.session_id)
+          break
+        case 'parsing':
+          user.stage = '已发送 · 正在解析'
+          break
+        case 'parsed':
+          user.stage = '已发送 · 解析成功'
+          user.content = event.text
+          break
+        case 'parse_failed':
+          user.stage = '已发送 · 解析失败'
+          showError(event.message)
+          finished = true
+          break
+        case 'thinking':
+        case 'working':
+          showAssistant()
+          assistant.stage = event.type === 'working' ? '正在查询或处理数据' : '正在回复'
+          if (event.type === 'working') assistant.content = ''
+          break
+        case 'delta':
+          showAssistant()
+          assistant.content += event.text
+          break
+        case 'done':
+          showAssistant()
+          Object.assign(assistant, {
+            content: event.chat.reply,
+            tool_calls: event.chat.tool_calls,
+            cards: event.chat.cards,
+            usage: event.chat.usage,
+            stage: '',
+          })
+          rememberSession(event.chat.session_id)
+          sessionUsage.value = event.chat.session_usage
+          finished = true
+          break
+        case 'error':
+          showError(event.message)
+          finished = true
+          break
+      }
+      followStream()
+    }, stream.signal)
+    if (!finished) showError('连接中断，可稍后在会话记录中查看处理结果。')
+  } catch (error) {
+    if (!stream.signal.aborted) showError(accepted ? '连接中断，可稍后在会话记录中查看处理结果。' : error.message)
+  } finally {
+    if (activeStream === stream) {
+      activeStream = undefined
+      sending.value = false
+      followStream()
+    }
+  }
 }
 
-async function send(text) {
+function sendVoice(audio, filename) {
+  if (sending.value) return
+  return sendTurn('语音消息', (id, event, signal) => streamVoiceChat(audio, filename, id, event, signal))
+}
+
+function send(text) {
   const message = (text ?? input.value).trim()
   if (!message || sending.value || voiceBusy.value) return
   if (status.value && !status.value.chat_configured) {
     ElMessage.warning(auth.isAdmin ? '尚未配置 DeepSeek' : '助手暂时不可用，请稍后再试。')
     return
   }
-  messages.value.push({ role: 'user', content: message })
   input.value = ''
-  sending.value = true
-  await scrollToBottom()
-  try {
-    const result = await chat({
-      message,
-      session_id: sessionId.value || null,
-    })
-    appendReply(result)
-  } catch {
-    // 请求层已提示错误，保留用户消息便于重试
-  } finally {
-    sending.value = false
-    await scrollToBottom()
-  }
+  return sendTurn(message, (id, event, signal) => streamChat({ message, session_id: id }, event, signal))
 }
 
 async function newSession() {
-  if (voiceBusy.value) return
+  if (sending.value || voiceBusy.value) return
   if (messages.value.length) {
     try {
       await ElMessageBox.confirm(
@@ -262,6 +327,12 @@ onMounted(async () => {
   await loadHistory()
   await scrollToBottom()
 })
+
+onBeforeUnmount(() => {
+  activeStream?.abort()
+  activeStream = undefined
+  if (scrollFrame) cancelAnimationFrame(scrollFrame)
+})
 </script>
 
 <template>
@@ -284,10 +355,10 @@ onMounted(async () => {
             本会话 {{ formatTokens(sessionUsage.total_tokens) }} tokens
           </el-tag>
         </el-tooltip>
-        <el-button :icon="ChatDotRound" :disabled="voiceBusy" @click="openSessions">会话</el-button>
+        <el-button :icon="ChatDotRound" :disabled="sending || voiceBusy" @click="openSessions">会话</el-button>
         <el-button v-if="auth.isAdmin" :icon="Tools" @click="toolsVisible = true">可用工具 {{ tools.length }}</el-button>
         <el-button v-if="auth.isAdmin" :icon="EditPen" @click="router.push('/ai/prompts')">提示词</el-button>
-        <el-button type="primary" plain :icon="Plus" :disabled="voiceBusy" @click="newSession">新建会话</el-button>
+        <el-button type="primary" plain :icon="Plus" :disabled="sending || voiceBusy" @click="newSession">新建会话</el-button>
       </div>
     </div>
 
@@ -331,6 +402,9 @@ onMounted(async () => {
               <el-icon><MagicStick /></el-icon>
             </div>
             <div class="msg-body">
+              <div v-if="message.stage" class="message-stage" :class="{ 'stage-error': message.error }" role="status">
+                {{ message.stage }}
+              </div>
               <div
                 v-if="message.content"
                 class="bubble"
@@ -342,6 +416,7 @@ onMounted(async () => {
                 />
                 <template v-else>{{ message.content }}</template>
               </div>
+              <p v-if="message.error" class="message-stage stage-error">{{ message.error }}</p>
 
               <div
                 v-if="message.role === 'assistant' && message.cards?.length"
@@ -462,12 +537,6 @@ onMounted(async () => {
             </div>
           </div>
 
-          <div v-if="sending" class="msg assistant">
-            <div class="avatar assistant-avatar"><el-icon><MagicStick /></el-icon></div>
-            <div class="bubble typing">
-              <span /><span /><span />
-            </div>
-          </div>
         </template>
       </div>
 
@@ -483,15 +552,14 @@ onMounted(async () => {
         />
         <div class="composer-foot">
           <span class="composer-hint" role="status">
-            {{ voicePhase === 'recording' ? '录音中，再点一下发送' : voicePhase === 'sending' ? '助手正在处理语音…' : 'Enter 发送 · Shift + Enter 换行 · 删除类操作会先向你确认' }}
+            {{ voicePhase === 'recording' ? '录音中，再点一下发送' : 'Enter 发送 · Shift + Enter 换行 · 删除类操作会先向你确认' }}
           </span>
           <div class="composer-actions">
             <el-button v-if="voicePhase === 'recording'" text @click="cancelRecording">取消录音</el-button>
             <el-button
               :icon="Microphone"
               :type="voicePhase === 'recording' ? 'danger' : 'default'"
-              :loading="voicePhase === 'sending'"
-              :disabled="sending || historyLoading || voicePhase === 'requesting' || status?.chat_configured === false"
+              :disabled="sending || historyLoading || ['requesting', 'finishing'].includes(voicePhase) || status?.chat_configured === false"
               @click="toggleRecording"
             >
               {{ voicePhase === 'recording' ? '结束并发送' : '语音输入' }}
@@ -684,6 +752,17 @@ onMounted(async () => {
   align-items: flex-end;
 }
 
+.message-stage {
+  margin: 3px 0 5px;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.message-stage.stage-error {
+  color: var(--el-color-danger);
+}
+
 .avatar {
   width: 30px;
   height: 30px;
@@ -848,40 +927,6 @@ onMounted(async () => {
   line-height: 1.6;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
-}
-
-.typing {
-  display: flex;
-  gap: 4px;
-  align-items: center;
-  min-width: 54px;
-}
-
-.typing span {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #99b3ac;
-  animation: blink 1.2s infinite ease-in-out;
-}
-
-.typing span:nth-child(2) {
-  animation-delay: 0.18s;
-}
-
-.typing span:nth-child(3) {
-  animation-delay: 0.36s;
-}
-
-@keyframes blink {
-  0%, 80%, 100% {
-    opacity: 0.35;
-    transform: translateY(0);
-  }
-  40% {
-    opacity: 1;
-    transform: translateY(-2px);
-  }
 }
 
 .trace {

@@ -2,10 +2,12 @@
 from flask import Blueprint, g, jsonify, request
 
 from app.extensions import db
-from app.schemas.auth import ChangePasswordIn, CreateMemberIn, LoginIn
+from app.models import Admin
+from app.schemas.auth import AccountProfileIn, ChangePasswordIn, CreateMemberIn, LoginIn, SetAccountStatusIn
 from app.schemas.common import parse_body
 from app.services import admin_service, login_limit_service, log_service
 from app.utils.auth import admin_public, create_access_token
+from app.utils.serialize import iso
 from app.utils.responses import ok
 from app.utils.errors import ApiError
 
@@ -24,13 +26,16 @@ def login():
     if retry is not None:
         return _throttled(retry)
     try:
-        admin = admin_service.login(body.username, body.password)
+        admin = admin_service.verify_credentials(body.username, body.password)
     except ApiError as exc:
         if exc.status == 401:
             log_service.record("login_failed", "security", detail={"source_network": source})
             db.session.commit()
         raise
-    g.admin = admin
+    log_service.set_actor(admin)
+    if admin.is_disabled:
+        raise ApiError("账号暂时停用", 401)
+    admin.touch_login()
     token, expires_in = create_access_token(admin)
     log_service.record("login", "admin", admin.id, {"username": admin.username})
     db.session.commit()
@@ -56,10 +61,37 @@ def _throttled(seconds: int):
 @bp.post("/members")
 def create_member():
     body = parse_body(CreateMemberIn)
-    member = admin_service.create_member(body.username, body.password)
-    log_service.record("create_member", "account", member.id)
-    db.session.commit()
-    return ok(admin_public(member), status=201)
+    member = admin_service.create_member(**body.model_dump())
+    return ok(_managed_account(member), status=201)
+
+
+def _managed_account(account: Admin) -> dict:
+    return {
+        **admin_public(account),
+        "disabled": account.is_disabled,
+        "disabled_until": iso(account.disabled_until),
+    }
+
+
+@bp.get("/users")
+def list_users():
+    return ok([_managed_account(user) for user in Admin.query.order_by(Admin.id).all()])
+
+
+@bp.put("/users/<int:user_id>")
+def update_user(user_id: int):
+    body = parse_body(AccountProfileIn)
+    account = admin_service.get_admin(user_id)
+    admin_service.update_profile(account, **body.model_dump())
+    return ok(_managed_account(account))
+
+
+@bp.put("/users/<int:user_id>/status")
+def set_user_status(user_id: int):
+    body = parse_body(SetAccountStatusIn)
+    account = admin_service.get_admin(user_id)
+    admin_service.set_account_status(account, body.disabled_until)
+    return ok(_managed_account(account))
 
 
 @bp.get("/me")
@@ -71,6 +103,9 @@ def me():
 def change_password():
     body = parse_body(ChangePasswordIn)
     admin_service.change_password(g.admin, body.old_password, body.new_password)
-    log_service.record("change_password", "admin", g.admin.id)
-    db.session.commit()
     return ok({"changed": True})
+
+
+@bp.post("/logout")
+def logout():
+    return ok({"signed_out": True})

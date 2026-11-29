@@ -1,4 +1,5 @@
 """照片识图工具。"""
+from flask import g, has_app_context
 from langchain_core.tools import tool
 
 from app.extensions import db
@@ -26,7 +27,8 @@ def recognize_photo(photo_id: int | None = None, item_id: int | None = None) -> 
                 return fail("该物品还没有照片")
         else:
             return fail("需要提供 photo_id 或 item_id")
-        result = vision_service.analyze_photo(photo)
+        user = getattr(g, "admin", None) if has_app_context() else None
+        result = vision_service.analyze_photo(photo, user=user)
         db.session.commit()
         return ok({"photo_id": photo.id, "item_id": photo.item_id, "suggestion": result})
     except ApiError as exc:

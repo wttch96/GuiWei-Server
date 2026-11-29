@@ -1,4 +1,4 @@
-"""操作日志：记录 API / AI 对数据的改动。"""
+"""操作日志：记录账号请求及 API / AI 对数据的改动。"""
 from app.extensions import db
 from app.models.base import TimestampMixin
 from app.utils.serialize import iso, loads
@@ -9,6 +9,7 @@ class OperationLog(db.Model, TimestampMixin):
 
     id = db.Column(db.Integer, primary_key=True)
     actor_id = db.Column(db.Integer, db.ForeignKey("admins.id"), nullable=True)
+    actor_username = db.Column(db.String(64), nullable=False, default="", server_default="")
     action = db.Column(db.String(64), nullable=False, index=True)
     entity_type = db.Column(db.String(32), default="", nullable=False, index=True)
     entity_id = db.Column(db.Integer, nullable=True)
@@ -19,6 +20,7 @@ class OperationLog(db.Model, TimestampMixin):
         return {
             "id": self.id,
             "actor_id": self.actor_id,
+            "actor_username": self.actor_username,
             "action": self.action,
             "entity_type": self.entity_type,
             "entity_id": self.entity_id,

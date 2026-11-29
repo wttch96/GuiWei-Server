@@ -22,6 +22,9 @@ struct GuiWeiApp: App {
             .environment(\.guiWeiPalette, palette)
             .tint(palette.accent)
             .preferredColorScheme(appearance.scheme)
+            .task(id: scenePhase) {
+                if scenePhase == .active { await api.monitorConnection() }
+            }
             .onChange(of: scenePhase) { _, newPhase in
                 if newPhase == .background { api.lock() }
             }

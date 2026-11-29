@@ -60,7 +60,7 @@ guiwei-server/
 │   │   ├── stores/         # Pinia（登录态）
 │   │   ├── views/          # 概览、房间、物品、AI、识图、日志
 │   │   └── utils/          # 日期、状态、图片处理
-│   ├── vite.config.js      # 开发代理 /api → 127.0.0.1:5555
+│   ├── vite.config.js      # 开发代理 /api → 127.0.0.1:5556
 │   └── package.json
 └── guiwei-ios/
     ├── GuiWei.xcodeproj
@@ -82,7 +82,7 @@ guiwei-server/
 | Windows | 双击 `start-backend.bat` | 双击 `start-frontend.bat` |
 | macOS / Linux / Git Bash | `./start-backend.sh` | `./start-frontend.sh` |
 
-两个终端分别运行后端与前端，然后打开 `http://localhost:5173`。首次使用 Shell 脚本前可执行 `chmod +x start-*.sh`。iPhone 的配置见下文「iOS 客户端」。
+两个终端分别运行后端与前端，然后在服务器本机打开 `http://127.0.0.1:5173`。首次使用 Shell 脚本前可执行 `chmod +x start-*.sh`。iPhone 的配置见下文「iOS 客户端」。
 
 ### 家庭成员账号
 
@@ -128,7 +128,7 @@ python -m flask --app run.py seed-demo
 - 默认限速窗口为 15 分钟：同一来源最多 30 次登录请求、同一账号最多 12 次登录尝试、同一来源和账号组合最多 5 次。成功登录也计入窗口；拒绝的请求不会延长已触发的桶窗口。达到上限会返回 429 和等待时间。已有会话不受限速影响。
 - IPv6 按 /64、IPv4 按 IP 计数。限制状态保存在共用数据库中；默认 SQLite 需要 3.35+。不直接信任客户端的转发头；如使用反向代理，默认按代理连接来源计数，生产部署需单独配置受信任的客户端 IP 传递。
 - 未配置或仍使用示例 JWT 密钥时，会写入持久随机密钥 `backend/instance/.jwt-secret`。首次更换示例密钥后旧会话需要重新登录；明确配置的自定义密钥不变。
-- 家用仅允许可信局域网访问，避免公网端口映射，IPv6 也应由路由器防火墙拦截公网入站。关闭 Flask 调试，不在不可信 Wi-Fi 上传输明文密码。部署前备份现有数据库。
+- 网页管理后台监听本机回环地址。iPhone 从公网访问时，通过 HTTPS 转发服务连接 API。关闭 Flask 调试，部署前备份现有数据库。
 
 ### 2. 前端（手动）
 
@@ -138,17 +138,21 @@ npm install
 npm run dev
 ```
 
-打开 `http://localhost:5173`，使用管理员账号登录。Vite 会把 `/api` 代理到 `http://127.0.0.1:5555`。
+在服务器本机打开 `http://127.0.0.1:5173`，使用管理员账号登录。Vite 会把 `/api` 代理到本机管理端口 `127.0.0.1:5556`。在 `backend/.env` 中填入 `TUNNEL_PUBLIC_URL` 后，可在「系统管理 → 内网穿透」查看公网 HTTPS 地址和健康检测结果。
+
+在「系统管理 → 用户管理」可添加家庭成员、编辑用户名、昵称和家庭身份，或把成员停用到指定时间。停用时已有会话失效。到期或手动恢复后，成员可以重新登录。「操作日志」可按操作者筛选接口结果和数据变更。AI 文字和语音对话会使用当前用户的资料。文字、语音和拍照识图提示词均支持 `{user_profile}`，识图只在模板使用该占位符时传入用户资料。
 
 ### 3. iOS 客户端
 
-1. 启动 Flask 后端，然后在 Xcode 打开 `guiwei-ios/GuiWei.xcodeproj`，选择 `GuiWei` scheme 运行。
-2. 真机与服务器连接同一 Wi-Fi，后端的 `HOST` 设为 `0.0.0.0`。App 会直接连接 `wttchs-macbook-pro.local:5555`，模拟器会连接本机 `127.0.0.1:5555`。
+1. 启动 Flask 后端，然后在 Xcode 打开 `guiwei-ios/GuiWei.xcodeproj`，选择 `GuiWei` scheme 运行。归位 App 支持 iOS 18 及以上版本。
+2. 在登录页输入归位账号。App 优先连接局域网 Mac mini，无法连接时自动使用公网 HTTPS。两条连接共用账号、会话和 AI 历史，首页显示当前连接。真机的局域网地址是 `http://WttchsdeMac-mini.local:5555`，模拟器使用 `http://127.0.0.1:5555`。
 3. 登录后使用底部的「首页」「收纳」「拍照」「助手」和「搜索」。每个标签页有自己的返回路径。在「收纳」可浏览房间和容器，在「拍照」可选识别模式、拍照或从相册导入。
 
 在「账户与设置 → 外观」可选择青玉、雾蓝、暖杏、藤紫和石墨配色，明暗模式可跟随系统或固定为浅色、深色。设置保存在当前设备。
 
 支持面容 ID 的 iPhone 可在首次密码登录后，从首页右上角的「账户与设置」选择「启用面容 ID」。App 退到后台或选择「锁定归位」后，可在登录页点「面容 ID 登录」。会话过期时需重新输入账号密码，主动退出登录会清除这台设备上的面容 ID 登录会话。
+
+AltStore Classic 可从公网 HTTPS 地址的 `/altstore` 页面添加归位源。发布新版 IPA 时递增 Xcode Build 号，构建并打包后运行 `python3 guiwei-ios/publish.py 路径.ipa HTTPS根地址 --notes "更新说明"`。脚本从 IPA 读取版本、最低系统版本和权限，并更新发布源。
 
 ### 4. 验证
 
@@ -186,7 +190,8 @@ curl http://127.0.0.1:5555/api/health
 | `WEATHER_TIMEOUT` / `WEATHER_API_BASE` | 请求超时（秒）与 Open-Meteo 接口地址 |
 | `AUTO_CREATE_DB` / `AUTO_BOOTSTRAP_ADMIN` | 启动时自动建表 / 建管理员 |
 | `FLASK_DEBUG` / `HOST` / `PORT` | 开发调试开关、监听地址与端口（`.env.example` 默认 `0.0.0.0:5555`，手机可经局域网访问；只想本机访问时改为 `127.0.0.1`） |
-| `SERVE_FRONTEND` | 由 Flask 托管 `frontend/dist`（单机部署用） |
+| `SERVE_FRONTEND` | 可选，由 Flask 在本机回环地址托管 `frontend/dist` |
+| `TUNNEL_PUBLIC_URL` | 穿透服务分配的 HTTPS 根地址，供管理后台检测公网访问状态 |
 
 ### AI 对话
 
@@ -201,7 +206,7 @@ DEEPSEEK_MODEL=deepseek-flash
 
 ### AI 语音输入（可选）
 
-桌面后台和 iOS 的「助手」都能直接发送语音指令。点麦克风开始录音，再点「结束并发送」，每段最多 60 秒。归位服务器在本机用 faster-whisper 转写，然后在当前会话处理这条消息。识别出的文字和助手回复会出现在聊天里。DeepSeek 收到转写文字，录音不会进入会话或图片库。
+桌面后台和 iOS 的「助手」都支持流式对话。点麦克风开始录音，再点「结束并发送」，每段最多 60 秒。聊天立即显示语音消息并更新发送、解析和回复状态。解析成功后显示转写文字，再逐段显示助手回复。归位服务器用 faster-whisper 本地转写，DeepSeek 接收转写文字，录音不会进入会话或图片库。
 
 在运行归位后端的 Mac mini 上进入项目目录，使用后端已有的 Python 环境安装语音依赖，然后重启服务：
 
@@ -211,7 +216,7 @@ backend/.venv/bin/python -m pip install -r backend/requirements-voice.txt
 
 默认使用 `small` 多语种模型并优先识别普通话。可在 `backend/.env` 设置 `WHISPER_LANGUAGE=auto` 自动检测语言，或设置 `WHISPER_MODEL=base` 降低机器负载。首次识别会下载模型，默认存储在 `backend/weights/whisper`，也可用 `WHISPER_CACHE_DIR` 指定位置。若服务器无法访问模型仓库，可以把已有的 CTranslate2 Whisper 模型目录填写到 `WHISPER_MODEL`。
 
-Mac mini 上可通过 `localhost` 打开管理后台并允许浏览器访问麦克风。从其他电脑远程打开后台时，通过 HTTPS 使用网页麦克风。
+Mac mini 上可通过 `localhost` 打开管理后台并允许浏览器访问麦克风。
 
 ### 拍照识图
 
@@ -466,7 +471,7 @@ curl -X POST http://127.0.0.1:5555/api/ai/chat \
 
 ## 生产部署
 
-### 单机（Flask 托管前端）
+### 仅本机访问（Flask 托管前端）
 
 ```bash
 cd frontend
@@ -478,15 +483,16 @@ cd ../backend
 #   AUTO_CREATE_DB=false
 #   FLASK_DEBUG=false
 pip install waitress
-waitress-serve --host 0.0.0.0 --port 5555 run:app
+waitress-serve --host 127.0.0.1 --port 5555 run:local_app
 ```
 
-访问 `http://<服务器>:5555`。若部署在公网，请务必修改 `SECRET_KEY`、`JWT_SECRET` 与管理员密码，并在 HTTPS 反向代理后运行。
+在服务器本机访问 `http://127.0.0.1:5555`。
 
-### 前后端分开
+### 本机管理后台与 iPhone API 分开
 
-- 前端 `dist` 交给 Nginx / CDN。
-- Nginx 将 `/api/` 与 `/uploads/` 反代到 Flask。
+- Flask 设置 `SERVE_FRONTEND=false`，供 iPhone 访问 API。
+- `python run.py` 同时启动供 iPhone 使用的 `5555` 和仅本机可访问的管理端口 `127.0.0.1:5556`。使用 `npm run dev` 或构建后运行 `npm run preview` 打开管理后台。
+- 公网访问时将 HTTPS 转发指向 Flask 的 API 端口，并设置独立的 `SECRET_KEY`、`JWT_SECRET` 与管理员密码。
 - 在 `CORS_ORIGINS` 中填写前端域名。
 
 ## 测试

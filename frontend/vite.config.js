@@ -4,15 +4,17 @@ import vue from '@vitejs/plugin-vue'
 export default defineConfig({
   plugins: [vue()],
   server: {
-    // 监听所有网卡，便于同一局域网内的桌面浏览器访问
-    host: '0.0.0.0',
+    host: '127.0.0.1',
     port: 5173,
     proxy: {
       '/api': {
-        target: 'http://127.0.0.1:5555',
+        target: 'http://127.0.0.1:5556',
         changeOrigin: true,
       },
     },
+  },
+  preview: {
+    host: '127.0.0.1',
   },
   build: {
     outDir: 'dist',

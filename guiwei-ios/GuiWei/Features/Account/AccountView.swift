@@ -10,8 +10,10 @@ struct AccountView: View {
     var body: some View {
         List {
             Section {
-                Label(api.username, systemImage: "person.crop.circle")
+                Label(api.nickname.isEmpty ? api.username : api.nickname, systemImage: "person.crop.circle")
                     .font(.headline)
+                if !api.nickname.isEmpty { LabeledContent("用户名", value: api.username) }
+                if !api.householdRole.isEmpty { LabeledContent("家庭身份", value: api.householdRole) }
             }
             AppearanceSettings()
             Section("账号安全") {
@@ -38,12 +40,9 @@ struct AccountView: View {
                 }
                 Section("服务") {
                     Button("DeepSeek 余额", systemImage: "creditcard") { showBalance = true }
-                    NavigationLink(value: Route.prompts) {
-                        Label("AI 提示词", systemImage: "slider.horizontal.3")
-                    }
-                    NavigationLink(value: Route.logs) {
-                        Label("操作日志", systemImage: "list.bullet.rectangle")
-                    }
+                    Text("在 Mac mini 后台管理 AI 提示词和操作日志。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
                 }
             }
             Section {

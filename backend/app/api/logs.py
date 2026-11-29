@@ -17,5 +17,6 @@ def list_logs():
         page_size=page_size,
         entity_type=request.args.get("entity_type", ""),
         source=request.args.get("source", ""),
+        actor_id=int_arg("actor_id"),
     )
     return paged(rows, total, page, page_size)
