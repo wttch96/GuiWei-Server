@@ -5,6 +5,7 @@ struct ChatView: View {
     @Environment(\.guiWeiPalette) private var palette
     @Environment(GuiWeiAPI.self) private var api
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @State private var status: AIStatus?
     @State private var turns: [ChatTurn] = []
     @State private var input = ""
@@ -45,24 +46,7 @@ struct ChatView: View {
                             .accessibilityLabel("会话用量")
                     }
                     if turns.isEmpty && !loading {
-                        VStack(alignment: .leading, spacing: 12) {
-                            TintIcon(name: "sparkles")
-                            Text("想找什么，或想收纳什么？").font(.title3.bold())
-                            ForEach(suggestions, id: \.self) { prompt in
-                                Button {
-                                    send(prompt)
-                                } label: {
-                                    HStack {
-                                        Text(prompt).multilineTextAlignment(.leading)
-                                        Spacer()
-                                        Image(systemName: "arrow.up.right").font(.caption)
-                                    }.padding(11)
-                                }
-                                .buttonStyle(.plain)
-                                .background(palette.accent.opacity(0.10), in: .rect(cornerRadius: 10))
-                                .disabled(status?.chatConfigured == false || voice.phase != .idle)
-                            }
-                        }
+                        welcome
                     }
                     ForEach(turns) { turn in ChatBubble(turn: turn).id(turn.id) }
                     Color.clear.frame(height: 1).id("bottom")
@@ -73,7 +57,9 @@ struct ChatView: View {
             }
             .scrollDismissesKeyboard(.interactively)
             .onChange(of: turns.count) { _, _ in
-                withAnimation { scroll.scrollTo("bottom", anchor: .bottom) }
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                    scroll.scrollTo("bottom", anchor: .bottom)
+                }
             }
             .onChange(of: turns.last?.content) { _, _ in
                 if sending { scroll.scrollTo("bottom", anchor: .bottom) }
@@ -82,29 +68,46 @@ struct ChatView: View {
                 scroll.scrollTo("bottom", anchor: .bottom)
             }
         }
-        .background(Color(uiColor: .systemGroupedBackground))
-        .safeAreaInset(edge: .bottom) { composer }
+        .background(Color(uiColor: .systemBackground))
+        .safeAreaInset(edge: .bottom, spacing: 0) { composer }
         .toolbar {
+            ToolbarItem(placement: .topBarLeading) {
+                Button("会话记录", systemImage: "line.3.horizontal") {
+                    composing = false
+                    showHistory = true
+                }
+                .disabled(sending || loading || voice.phase != .idle)
+            }
             ToolbarItemGroup(placement: .topBarTrailing) {
-                Button("会话记录", systemImage: "clock") { showHistory = true }
-                    .disabled(sending || voice.phase != .idle)
-                Menu("会话操作", systemImage: "ellipsis.circle") {
-                    Button("新建会话", systemImage: "plus.bubble") {
-                        if input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
-                            restart()
-                        } else {
-                            confirmRestart = true
+                Button("新建会话", systemImage: "square.and.pencil") {
+                    composing = false
+                    if draftIsEmpty {
+                        restart()
+                    } else {
+                        confirmRestart = true
+                    }
+                }
+                .disabled(sending || loading || voice.phase != .idle)
+
+                if api.isAdmin {
+                    Menu("更多", systemImage: "ellipsis") {
+                        Button("可调用工具", systemImage: "wrench.and.screwdriver") {
+                            composing = false
+                            showTools = true
                         }
-                    }.disabled(sending || voice.phase != .idle)
-                    if api.isAdmin {
-                        Button("可调用工具", systemImage: "wrench.and.screwdriver") { showTools = true }
                     }
                 }
             }
         }
-        .onDisappear { voice.cancel() }
+        .onDisappear {
+            composing = false
+            voice.cancel()
+        }
         .onChange(of: scenePhase) { _, phase in
-            if phase == .background { voice.cancel() }
+            if phase == .background {
+                composing = false
+                voice.cancel()
+            }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
             guard voice.phase == .recording,
@@ -137,45 +140,137 @@ struct ChatView: View {
         } message: { Text("输入框里还没发送的文字将被清空。") }
     }
 
-    private var composer: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            if voice.phase == .recording {
-                HStack {
-                    Label("录音中，再点一下发送", systemImage: "waveform").foregroundStyle(.red)
-                    Spacer()
-                    Button("取消录音", action: voice.cancel)
+    private var draftIsEmpty: Bool {
+        input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+    }
+
+    private var composerBusy: Bool {
+        sending || loading || status?.chatConfigured == false
+    }
+
+    private var welcome: some View {
+        VStack(spacing: 16) {
+            TintIcon(name: "sparkles")
+            Text("今天想找什么？")
+                .font(.title2.bold())
+                .multilineTextAlignment(.center)
+                .accessibilityAddTraits(.isHeader)
+            Text("找物品、查位置，或告诉我你想把东西收在哪里。")
+                .font(.subheadline)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+
+            VStack(spacing: 8) {
+                ForEach(suggestions, id: \.self) { prompt in
+                    Button {
+                        input = prompt
+                        composing = true
+                    } label: {
+                        HStack(spacing: 12) {
+                            Text(prompt).multilineTextAlignment(.leading)
+                            Spacer(minLength: 0)
+                            Image(systemName: "arrow.up.left").font(.caption)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 11)
+                        .frame(minHeight: 44)
+                        .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 14))
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(composerBusy || voice.phase != .idle || !draftIsEmpty)
                 }
-                .font(.footnote)
             }
-            HStack(alignment: .bottom, spacing: 8) {
-                Button(action: toggleRecording) {
-                    Image(systemName: voice.phase == .recording ? "stop.circle.fill" : "mic.circle")
-                        .font(.system(size: 29))
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(voice.phase == .recording ? Color.red : palette.accent)
-                .accessibilityLabel(voice.phase == .recording ? "结束录音并发送" : "语音输入")
-                .disabled(sending || loading || voice.phase == .requesting || status?.chatConfigured == false)
-                TextField("试试「找一下电视遥控器」", text: $input, axis: .vertical)
-                    .lineLimit(1...5)
-                    .padding(10)
-                    .background(.thinMaterial, in: .rect(cornerRadius: 12))
-                    .focused($composing)
-                    .accessibilityLabel("消息")
-                Button { send(input) } label: {
-                    Image(systemName: "arrow.up.circle.fill").font(.system(size: 32))
-                        .frame(minWidth: 44, minHeight: 44)
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(palette.accent)
-                .accessibilityLabel("发送")
-                .disabled(sending || loading || voice.phase != .idle || status?.chatConfigured == false || input.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-            }
+            .font(.subheadline)
+            .frame(maxWidth: 420)
         }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 24)
+    }
+
+    private var composer: some View {
+        VStack(alignment: .trailing, spacing: 4) {
+            if composing {
+                Button {
+                    composing = false
+                } label: {
+                    Label("收起键盘", systemImage: "keyboard.chevron.compact.down")
+                        .font(.footnote.weight(.medium))
+                        .padding(.horizontal, 8)
+                        .frame(minHeight: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("chat.dismissKeyboard")
+            }
+
+            HStack(alignment: .bottom, spacing: 8) {
+                if voice.phase == .recording {
+                    HStack(spacing: 8) {
+                        Label("录音中", systemImage: "waveform")
+                            .foregroundStyle(.red)
+                        Spacer(minLength: 0)
+                        Button("取消", action: voice.cancel)
+                            .padding(.horizontal, 4)
+                            .frame(minWidth: 44, minHeight: 44)
+                            .contentShape(Rectangle())
+                            .accessibilityLabel("取消录音")
+                    }
+                    .font(.subheadline)
+                    .padding(.leading, 8)
+                } else {
+                    TextField("发消息给归位助手", text: $input, axis: .vertical)
+                        .lineLimit(1...5)
+                        .padding(.leading, 8)
+                        .padding(.vertical, 10)
+                        .focused($composing)
+                        .disabled(voice.phase != .idle)
+                        .accessibilityLabel("消息")
+                        .accessibilityIdentifier("chat.message")
+                }
+
+                if voice.phase != .idle || draftIsEmpty {
+                    composerButton(
+                        voice.phase == .recording ? "stop.fill" : "mic",
+                        label: voice.phase == .recording ? "结束录音并发送" : "语音输入",
+                        filled: voice.phase == .recording,
+                        action: toggleRecording
+                    )
+                    .disabled(composerBusy || voice.phase == .requesting)
+                    .opacity(composerBusy || voice.phase == .requesting ? 0.45 : 1)
+                } else {
+                    composerButton("arrow.up", label: "发送", filled: true) { send(input) }
+                        .disabled(composerBusy)
+                        .opacity(composerBusy ? 0.45 : 1)
+                        .accessibilityIdentifier("chat.send")
+                }
+            }
+            .padding(.horizontal, 6)
+            .padding(.vertical, 4)
+            .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 26))
+        }
+        .frame(maxWidth: 820)
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.bar)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .background(Color(uiColor: .systemBackground))
+    }
+
+    private func composerButton(_ icon: String, label: String, filled: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: icon)
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(filled ? palette.onAccent : Color.primary)
+                .frame(width: 36, height: 36)
+                .background(filled ? palette.accent : Color.clear, in: .circle)
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
     }
 
     private func toggleRecording() {
@@ -234,6 +329,7 @@ struct ChatView: View {
     }
 
     private func restart() {
+        composing = false
         session = ""
         if let sessionKey { UserDefaults.standard.removeObject(forKey: sessionKey) }
         turns = []

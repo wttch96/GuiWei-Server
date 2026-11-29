@@ -10,16 +10,15 @@ struct ChatBubble: View {
             VStack(alignment: .trailing, spacing: 5) {
                 Text(turn.content)
                     .textSelection(.enabled)
-                    .padding(12)
-                    .background(palette.accent.opacity(0.15), in: .rect(cornerRadius: 12))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 10)
+                    .background(Color(uiColor: .secondarySystemBackground), in: .rect(cornerRadius: 19))
                 progress
             }
                 .frame(maxWidth: .infinity, alignment: .trailing)
-                .padding(.leading, 38)
+                .padding(.leading, 44)
         } else {
             VStack(alignment: .leading, spacing: 10) {
-                Label("归位助手", systemImage: "sparkles")
-                    .font(.caption.weight(.semibold)).foregroundStyle(palette.accent)
                 if !turn.content.isEmpty {
                     NativeMarkdown(text: turn.content).textSelection(.enabled)
                 }
@@ -53,10 +52,9 @@ struct ChatBubble: View {
                         .font(.caption2).foregroundStyle(.secondary)
                 }
             }
-            .padding(14)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .background(Color(uiColor: .secondarySystemGroupedBackground), in: .rect(cornerRadius: 13))
-            .padding(.trailing, 18)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("归位助手")
         }
     }
 
