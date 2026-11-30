@@ -54,7 +54,7 @@ struct RoomsView: View {
 
     private func row(_ room: Room) -> some View {
         HStack(spacing: 12) {
-            TintIcon(name: "house", color: Color(guiWeiHex: room.color))
+            TintIcon(name: room.symbol, color: Color(guiWeiHex: room.color))
             VStack(alignment: .leading, spacing: 4) {
                 Text(room.name).font(.subheadline.weight(.semibold))
                 if !room.description.isEmpty { Text(room.description).font(.caption).foregroundStyle(.secondary).lineLimit(2) }

@@ -5,9 +5,13 @@ struct Room: Decodable, Identifiable {
     let name: String
     let description: String
     let color: String
+    let icon: String?
+    let displayIcon: String?
     let sortOrder: Int
     let itemCount: Int?
     let containerCount: Int?
+
+    var symbol: String { LocationIconOption.symbol(for: displayIcon ?? icon, fallback: "house") }
 }
 
 struct Container: Decodable, Identifiable {
@@ -19,10 +23,14 @@ struct Container: Decodable, Identifiable {
     let displayName: String
     let code: String
     let description: String
+    let icon: String?
+    let displayIcon: String?
     let sortOrder: Int
     let itemCount: Int?
     let children: [Container]?
     let path: String?
+
+    var symbol: String { LocationIconOption.symbol(for: displayIcon ?? icon, fallback: "archivebox") }
 
     static func path(for container: Container, in containers: [Container]) -> String {
         let lookup = Dictionary(uniqueKeysWithValues: containers.map { ($0.id, $0) })

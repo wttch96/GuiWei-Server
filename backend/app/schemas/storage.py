@@ -4,6 +4,7 @@ from typing import Annotated
 
 from pydantic import AfterValidator, Field
 
+from app.models.location_icon import ICON_KEYS
 from app.schemas.common import APIModel
 
 
@@ -25,11 +26,21 @@ def _normalize_date(value: str) -> str:
 DateStr = Annotated[str, AfterValidator(_normalize_date)]
 
 
+def _location_icon(value: str) -> str:
+    if value not in ICON_KEYS:
+        raise ValueError("不支持的房间或容器图标")
+    return value
+
+
+LocationIcon = Annotated[str, AfterValidator(_location_icon)]
+
+
 class RoomIn(APIModel):
     name: str = Field(min_length=1, max_length=80)
     description: str = ""
     color: str = "#2f7d6d"
     sort_order: int = 0
+    icon: LocationIcon = ""
 
 
 class RoomUpdate(APIModel):
@@ -37,6 +48,7 @@ class RoomUpdate(APIModel):
     description: str | None = None
     color: str | None = None
     sort_order: int | None = None
+    icon: LocationIcon | None = None
 
 
 class ContainerIn(APIModel):
@@ -47,6 +59,7 @@ class ContainerIn(APIModel):
     code: str = ""
     description: str = ""
     sort_order: int = 0
+    icon: LocationIcon = ""
 
 
 class ContainerUpdate(APIModel):
@@ -55,6 +68,7 @@ class ContainerUpdate(APIModel):
     code: str | None = None
     description: str | None = None
     sort_order: int | None = None
+    icon: LocationIcon | None = None
 
 
 class ContainerMove(APIModel):

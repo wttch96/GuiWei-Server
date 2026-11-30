@@ -1,6 +1,7 @@
 """房间：收纳层级的第一层。"""
 from app.extensions import db
 from app.models.base import TimestampMixin
+from app.models.location_icon import resolve_icon
 from app.utils.serialize import iso
 
 
@@ -11,6 +12,7 @@ class Room(db.Model, TimestampMixin):
     name = db.Column(db.String(80), unique=True, nullable=False, index=True)
     description = db.Column(db.Text, default="", nullable=False)
     color = db.Column(db.String(16), default="#2f7d6d", nullable=False)
+    icon = db.Column(db.String(24), default="", nullable=False, server_default="")
     sort_order = db.Column(db.Integer, default=0, nullable=False)
 
     containers = db.relationship(
@@ -27,6 +29,8 @@ class Room(db.Model, TimestampMixin):
             "name": self.name,
             "description": self.description,
             "color": self.color,
+            "icon": self.icon,
+            "display_icon": resolve_icon(self.icon, self.name),
             "sort_order": self.sort_order,
             "created_at": iso(self.created_at),
             "updated_at": iso(self.updated_at),

@@ -30,6 +30,11 @@ enum NameRecord: Identifiable {
         }
     }
 
+    var initialIcon: String {
+        if case .room(let room) = self { return room?.icon ?? "" }
+        return ""
+    }
+
     var initialValues: (name: String, color: String, description: String, sort: Int) {
         switch self {
         case .room(let row): (row?.name ?? "", row?.color ?? "#2f7d6d", row?.description ?? "", row?.sortOrder ?? 0)
@@ -45,6 +50,7 @@ struct NameEditor: View {
     let record: NameRecord
     let onSaved: () async -> Void
     @State private var name: String
+    @State private var icon: String
     @State private var color: String
     @State private var description: String
     @State private var sort: Int
@@ -55,6 +61,7 @@ struct NameEditor: View {
         self.onSaved = onSaved
         let initial = record.initialValues
         _name = State(initialValue: initial.name)
+        _icon = State(initialValue: record.initialIcon)
         _color = State(initialValue: initial.color)
         _description = State(initialValue: initial.description)
         _sort = State(initialValue: initial.sort)
@@ -65,6 +72,7 @@ struct NameEditor: View {
                     disabled: name.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty, save: save) {
             Form {
                 TextField("\(record.title)名称", text: $name)
+                if case .room = record { LocationIconPicker(selection: $icon) }
                 ColorPicker("颜色", selection: Binding(get: { Color(guiWeiHex: color) }, set: { newColor in
                     var red: CGFloat = 0
                     var green: CGFloat = 0
@@ -88,6 +96,7 @@ struct NameEditor: View {
             defer { busy = false }
             do {
                 var payload: [String: Any] = ["name": name, "color": color]
+                if case .room = record { payload["icon"] = icon }
                 if record.endpoint != "tags" {
                     payload["description"] = description
                     payload["sort_order"] = sort

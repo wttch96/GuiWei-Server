@@ -23,6 +23,7 @@ import { deleteItem, listItems } from '../api/items'
 import ContainerLabelDialog from '../components/ContainerLabelDialog.vue'
 import ItemFormDialog from '../components/ItemFormDialog.vue'
 import { formatDate, photoUrl, statusInfo } from '../utils/format'
+import { LOCATION_ICON_OPTIONS, locationGlyph } from '../utils/locationIcons'
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -49,6 +50,7 @@ const containerDialog = reactive({
   parentId: null,
   name: '',
   nickname: '',
+  icon: '',
   code: '',
   description: '',
   saving: false,
@@ -144,6 +146,7 @@ function openCreateRoot() {
     parentId: null,
     name: '',
     nickname: '',
+    icon: '',
     code: '',
     description: '',
   })
@@ -156,6 +159,7 @@ function openCreateChild(parent) {
     parentId: parent.id,
     name: '',
     nickname: '',
+    icon: '',
     code: '',
     description: '',
   })
@@ -168,6 +172,7 @@ function openEditContainer(node) {
     parentId: node.parent_id,
     name: node.name,
     nickname: node.nickname || '',
+    icon: node.icon || '',
     code: node.code || '',
     description: node.description || '',
   })
@@ -180,6 +185,7 @@ async function submitContainer() {
       await updateContainer(containerDialog.editing.id, {
         name: containerDialog.name,
         nickname: containerDialog.nickname,
+        icon: containerDialog.icon,
         code: containerDialog.code,
         description: containerDialog.description,
       })
@@ -189,6 +195,7 @@ async function submitContainer() {
         room_id: roomId.value,
         name: containerDialog.name,
         nickname: containerDialog.nickname,
+        icon: containerDialog.icon,
         parent_id: containerDialog.parentId,
         code: containerDialog.code,
         description: containerDialog.description,
@@ -350,7 +357,7 @@ onMounted(loadAll)
           <template #default="{ data }">
             <div class="tree-node">
               <span class="tree-label">
-                <el-icon class="tree-icon"><Collection /></el-icon>
+                <span class="tree-icon" aria-hidden="true">{{ locationGlyph(data.display_icon || data.icon, 'box') }}</span>
                 <span class="tree-name">{{ data.name }}</span>
                 <span v-if="data.nickname" class="tree-nick">{{ data.nickname }}</span>
                 <span v-if="data.item_count" class="tree-count">{{ data.item_count }}</span>
@@ -512,6 +519,11 @@ onMounted(loadAll)
             placeholder="可选，例如：药柜、换季衣物"
             maxlength="80"
           />
+        </el-form-item>
+        <el-form-item label="图标">
+          <el-select v-model="containerDialog.icon">
+            <el-option v-for="option in LOCATION_ICON_OPTIONS" :key="option.value" v-bind="option" />
+          </el-select>
         </el-form-item>
         <el-form-item label="位置编码">
           <el-input v-model="containerDialog.code" placeholder="可选，例如 A-01" maxlength="40" />

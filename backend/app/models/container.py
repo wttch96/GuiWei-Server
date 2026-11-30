@@ -1,6 +1,7 @@
 """容器：柜子、抽屉、收纳盒……支持任意层级（parent_id 自关联）。"""
 from app.extensions import db
 from app.models.base import TimestampMixin
+from app.models.location_icon import resolve_icon
 from app.utils.serialize import iso
 
 
@@ -17,6 +18,7 @@ class Container(db.Model, TimestampMixin):
     code = db.Column(db.String(40), default="", nullable=False)
     description = db.Column(db.Text, default="", nullable=False)
     label_key = db.Column(db.String(22), unique=True, index=True)
+    icon = db.Column(db.String(24), default="", nullable=False, server_default="")
     sort_order = db.Column(db.Integer, default=0, nullable=False)
 
     room = db.relationship("Room", back_populates="containers")
@@ -57,6 +59,8 @@ class Container(db.Model, TimestampMixin):
             "display_name": self.display_name,
             "code": self.code,
             "description": self.description,
+            "icon": self.icon,
+            "display_icon": resolve_icon(self.icon, self.name, nickname=self.nickname, container=True),
             "sort_order": self.sort_order,
             "created_at": iso(self.created_at),
             "updated_at": iso(self.updated_at),

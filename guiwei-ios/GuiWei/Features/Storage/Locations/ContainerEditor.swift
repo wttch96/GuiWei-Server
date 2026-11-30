@@ -17,6 +17,7 @@ struct ContainerEditor: View {
     @State private var nickname: String
     @State private var code: String
     @State private var description: String
+    @State private var icon: String
     @State private var sort: Int
     @State private var parent: Int?
     @State private var busy = false
@@ -30,6 +31,7 @@ struct ContainerEditor: View {
         _nickname = State(initialValue: existing?.nickname ?? "")
         _code = State(initialValue: existing?.code ?? "")
         _description = State(initialValue: existing?.description ?? "")
+        _icon = State(initialValue: existing?.icon ?? "")
         _sort = State(initialValue: existing?.sortOrder ?? 0)
         _parent = State(initialValue: request.parentId)
     }
@@ -40,6 +42,7 @@ struct ContainerEditor: View {
             Form {
                 TextField("容器名称", text: $name)
                 TextField("昵称（可用于搜索）", text: $nickname)
+                LocationIconPicker(selection: $icon)
                 TextField("编号", text: $code)
                 TextField("描述", text: $description, axis: .vertical).lineLimit(3...6)
                 TextField("排序", value: $sort, format: .number).keyboardType(.numbersAndPunctuation)
@@ -59,7 +62,7 @@ struct ContainerEditor: View {
             defer { busy = false }
             do {
                 var payload: [String: Any] = [
-                    "name": name, "nickname": nickname, "code": code, "description": description, "sort_order": sort,
+                    "name": name, "nickname": nickname, "code": code, "description": description, "sort_order": sort, "icon": icon,
                 ]
                 if let existing = request.container {
                     try await api.mutate("containers/\(existing.id)", method: "PUT", body: payload)

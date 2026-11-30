@@ -137,6 +137,7 @@ def create_container(data: dict) -> dict:
         nickname=(data.get("nickname") or "").strip(),
         code=data.get("code") or "",
         description=data.get("description") or "",
+        icon=data.get("icon") or "",
         sort_order=int(data.get("sort_order") or 0),
     )
     db.session.add(container)
@@ -162,6 +163,8 @@ def update_container(container_id: int, data: dict) -> dict:
         container.code = data.get("code") or ""
     if "description" in data:
         container.description = data.get("description") or ""
+    if "icon" in data:
+        container.icon = data["icon"] or ""
     if "sort_order" in data:
         container.sort_order = int(data.get("sort_order") or 0)
     log_service.record("update", "container", container.id, data)

@@ -123,7 +123,7 @@ struct RoomView: View {
             ForEach(children) { node in
                 NavigationLink(value: Route.room(id, node.id)) {
                     HStack(spacing: 12) {
-                        TintIcon(name: "archivebox")
+                        TintIcon(name: node.symbol)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(node.displayName).font(.subheadline.weight(.semibold))
                             if let count = node.itemCount {

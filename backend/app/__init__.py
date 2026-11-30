@@ -131,6 +131,8 @@ def _ensure_schema() -> None:
         db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_operation_logs_actor_id ON operation_logs (actor_id)"))
     add_column("items", "company_actor_id", "INTEGER")
     add_column("items", "company_actor_name", "VARCHAR(64) NOT NULL DEFAULT ''")
+    add_column("rooms", "icon", "VARCHAR(24) NOT NULL DEFAULT ''")
+    add_column("containers", "icon", "VARCHAR(24) NOT NULL DEFAULT ''")
     add_column("containers", "label_key", "VARCHAR(22)")
     if "containers" in tables:
         db.session.execute(text(

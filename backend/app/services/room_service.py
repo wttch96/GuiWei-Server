@@ -64,6 +64,7 @@ def create_room(data: dict) -> dict:
         name=name,
         description=data.get("description") or "",
         color=data.get("color") or "#2f7d6d",
+        icon=data.get("icon") or "",
         sort_order=int(data.get("sort_order") or 0),
     )
     db.session.add(room)
@@ -87,6 +88,8 @@ def update_room(room_id: int, data: dict) -> dict:
         room.description = data.get("description") or ""
     if "color" in data:
         room.color = data.get("color") or room.color
+    if "icon" in data:
+        room.icon = data["icon"] or ""
     if "sort_order" in data:
         room.sort_order = int(data.get("sort_order") or 0)
     log_service.record("update", "room", room.id, data)

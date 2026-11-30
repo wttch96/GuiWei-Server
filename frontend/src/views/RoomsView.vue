@@ -3,8 +3,9 @@ import { useAuthStore } from '../stores/auth'
 import { onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
-import { Box, Collection, Edit, House, Plus } from '@element-plus/icons-vue'
+import { Box, Collection, Edit, Plus } from '@element-plus/icons-vue'
 import { createRoom, deleteRoom, listRooms, updateRoom } from '../api/rooms'
+import { LOCATION_ICON_OPTIONS, locationGlyph } from '../utils/locationIcons'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -14,7 +15,7 @@ const dialogVisible = ref(false)
 const saving = ref(false)
 const editing = ref(null)
 const formRef = ref()
-const form = reactive({ name: '', description: '', color: '#2f7d6d' })
+const form = reactive({ name: '', description: '', icon: '', color: '#2f7d6d' })
 
 const rules = {
   name: [{ required: true, message: '请输入房间名称', trigger: 'blur' }],
@@ -31,7 +32,7 @@ async function load() {
 
 function openCreate() {
   editing.value = null
-  Object.assign(form, { name: '', description: '', color: '#2f7d6d' })
+  Object.assign(form, { name: '', description: '', icon: '', color: '#2f7d6d' })
   dialogVisible.value = true
 }
 
@@ -40,6 +41,7 @@ function openEdit(room) {
   Object.assign(form, {
     name: room.name,
     description: room.description || '',
+    icon: room.icon || '',
     color: room.color || '#2f7d6d',
   })
   dialogVisible.value = true
@@ -97,7 +99,7 @@ onMounted(load)
         <div class="room-accent" :style="{ background: room.color }" />
         <div class="room-card-head">
           <div class="room-icon" :style="{ background: room.color + '18', color: room.color }">
-            <el-icon><House /></el-icon>
+            <span aria-hidden="true">{{ locationGlyph(room.display_icon || room.icon, 'home') }}</span>
           </div>
           <el-dropdown v-if="auth.isAdmin" trigger="click" @click.stop>
             <el-button text circle size="small" @click.stop>
@@ -155,6 +157,11 @@ onMounted(load)
             :rows="3"
             placeholder="这个房间主要收纳什么？"
           />
+        </el-form-item>
+        <el-form-item label="图标">
+          <el-select v-model="form.icon">
+            <el-option v-for="option in LOCATION_ICON_OPTIONS" :key="option.value" v-bind="option" />
+          </el-select>
         </el-form-item>
         <el-form-item label="主题色">
           <el-color-picker v-model="form.color" />
