@@ -1,9 +1,9 @@
 """容器 API。"""
-from flask import Blueprint
+from flask import Blueprint, make_response
 
 from app.schemas.common import int_arg, parse_body
 from app.schemas.storage import ContainerIn, ContainerMove, ContainerUpdate
-from app.services import container_service
+from app.services import container_labels, container_service
 from app.utils.responses import ok
 
 bp = Blueprint("containers", __name__, url_prefix="/api")
@@ -64,3 +64,31 @@ def move_container(container_id: int):
 def delete_container(container_id: int):
     container_service.delete_container(container_id)
     return ok({"deleted": True})
+
+
+def _private(data):
+    response = make_response(ok(data))
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
+@bp.get("/containers/<int:container_id>/label")
+def label_status(container_id: int):
+    return _private(container_labels.label_status(container_id))
+
+
+@bp.post("/containers/<int:container_id>/label")
+def create_label(container_id: int):
+    return _private(container_labels.label_status(container_id, create=True))
+
+
+@bp.delete("/containers/<int:container_id>/label")
+def delete_label(container_id: int):
+    container_labels.delete_label(container_id)
+    return _private({"deleted": True})
+
+
+@bp.get("/container-labels/<key>")
+def view_label(key: str):
+    page = max(1, min(1_000_000, int_arg("page", 1) or 1))
+    return _private(container_labels.view_label(key, page))

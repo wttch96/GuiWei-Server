@@ -9,6 +9,7 @@ python-dotenv>=1.0
 # 校验 / 图片
 pydantic>=2.9
 Pillow>=11.0
+qrcode>=8,<9
 requests>=2.32
 
 # LangChain + DeepSeek

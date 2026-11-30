@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>容器清单 · 归位</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='container_label.css') }}">
+  <script defer src="{{ url_for('static', filename='container_label.js') }}"></script>
+</head>
+<body>
+  <main data-label-key="{{ label_key }}">
+    <header><strong>归位</strong><button id="sign-out" type="button" hidden>退出此页面的登录</button></header>
+    <p id="notice" role="status" aria-live="polite">正在打开容器…</p>
+    <form id="sign-in" hidden>
+      <h1>登录查看容器</h1>
+      <label>账号<input name="username" autocomplete="username" autocapitalize="none" required></label>
+      <label>密码<input name="password" type="password" autocomplete="current-password" required></label>
+      <button type="submit">登录</button>
+    </form>
+    <section id="inventory" aria-labelledby="title" hidden>
+      <h1 id="title"></h1>
+      <p id="location"></p>
+      <p id="count"></p>
+      <ul id="items"></ul>
+      <nav aria-label="清单分页">
+        <button type="button" id="prev">上一页</button>
+        <button type="button" id="next">下一页</button>
+      </nav>
+    </section>
+    <button type="button" id="retry" hidden>重试</button>
+    <noscript>请启用 JavaScript 后重新打开此标签。</noscript>
+  </main>
+</body>
+</html>

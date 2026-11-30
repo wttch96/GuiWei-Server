@@ -147,6 +147,7 @@ class Config:
     # 其它
     AUTO_CREATE_DB = _bool("AUTO_CREATE_DB", True)
     SERVE_FRONTEND = _bool("SERVE_FRONTEND", False)
+    CONTAINER_LABEL_ORIGIN = os.getenv("CONTAINER_LABEL_ORIGIN", "")
     TUNNEL_PUBLIC_URL = os.getenv("TUNNEL_PUBLIC_URL", "")
     JSON_AS_ASCII = False
     JSON_SORT_KEYS = False

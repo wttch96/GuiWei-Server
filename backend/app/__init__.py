@@ -16,6 +16,7 @@ MEMBER_ENDPOINTS = {
     "auth.me", "auth.change_password", "auth.logout",
     "rooms.list_rooms", "rooms.get_room", "rooms.room_tree",
     "containers.list_containers", "containers.container_tree", "containers.get_container",
+    "containers.view_label",
     "items.list_items", "items.get_item", "items.create_item", "items.create_items",
     "items.update_item", "items.move_item", "categories.list_categories", "tags.list_tags",
     "photos.list_photos", "photos.get_photo", "photos.photo_file", "photos.upload_photo",
@@ -27,6 +28,7 @@ MEMBER_ENDPOINTS = {
 }
 LOCAL_MANAGEMENT_ENDPOINTS = {
     "auth.create_member", "auth.list_users", "auth.update_user", "auth.set_user_status",
+    "containers.label_status", "containers.create_label", "containers.delete_label",
     "logs.list_logs", "tunnel.status", "ai.prompts", "ai.update_prompt", "ai.reset_prompt",
 }
 
@@ -67,6 +69,9 @@ def create_app(config=None) -> Flask:
     _register_audit_log(app)
     _register_error_handlers(app)
     _register_cli(app)
+    from app.services.container_labels import register_label_page
+
+    register_label_page(app)
     _register_frontend(app)
 
     with app.app_context():
@@ -124,6 +129,11 @@ def _ensure_schema() -> None:
     add_column("operation_logs", "actor_username", "VARCHAR(64) NOT NULL DEFAULT ''")
     if "operation_logs" in tables:
         db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_operation_logs_actor_id ON operation_logs (actor_id)"))
+    add_column("containers", "label_key", "VARCHAR(22)")
+    if "containers" in tables:
+        db.session.execute(text(
+            "CREATE UNIQUE INDEX IF NOT EXISTS ix_containers_label_key ON containers (label_key)"
+        ))
     add_column("ai_messages", "user_id", "INTEGER REFERENCES admins(id)")
     if "ai_messages" in tables and "admins" in tables:
         db.session.execute(text("CREATE INDEX IF NOT EXISTS ix_ai_messages_user_id ON ai_messages (user_id)"))

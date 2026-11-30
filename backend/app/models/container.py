@@ -16,6 +16,7 @@ class Container(db.Model, TimestampMixin):
     nickname = db.Column(db.String(80), default="", nullable=False)
     code = db.Column(db.String(40), default="", nullable=False)
     description = db.Column(db.Text, default="", nullable=False)
+    label_key = db.Column(db.String(22), unique=True, index=True)
     sort_order = db.Column(db.Integer, default=0, nullable=False)
 
     room = db.relationship("Room", back_populates="containers")

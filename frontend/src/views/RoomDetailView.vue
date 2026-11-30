@@ -20,6 +20,7 @@ import {
   updateContainer,
 } from '../api/containers'
 import { deleteItem, listItems } from '../api/items'
+import ContainerLabelDialog from '../components/ContainerLabelDialog.vue'
 import ItemFormDialog from '../components/ItemFormDialog.vue'
 import { formatDate, photoUrl, statusInfo } from '../utils/format'
 
@@ -33,6 +34,7 @@ const itemLoading = ref(false)
 const room = ref(null)
 const tree = ref([])
 const selectedId = ref(null)
+const labelContainer = ref(null)
 const items = ref([])
 const total = ref(0)
 const page = ref(1)
@@ -258,6 +260,7 @@ function onContainerCommand(command, node) {
   if (command === 'add-child') openCreateChild(node)
   if (command === 'edit') openEditContainer(node)
   if (command === 'move') openMove(node)
+  if (command === 'label') labelContainer.value = node
   if (command === 'delete') removeContainer(node)
 }
 
@@ -293,6 +296,7 @@ onMounted(loadAll)
 
 <template>
   <div class="page" v-loading="loading">
+    <ContainerLabelDialog :container="labelContainer" @close="labelContainer = null" />
     <div class="page-head">
       <div>
         <el-button text :icon="ArrowLeft" class="back-btn" @click="router.push('/rooms')">
@@ -365,6 +369,7 @@ onMounted(loadAll)
                     <el-dropdown-item command="add-child">添加子容器</el-dropdown-item>
                     <el-dropdown-item command="edit">编辑</el-dropdown-item>
                     <el-dropdown-item command="move">移动</el-dropdown-item>
+                    <el-dropdown-item command="label">二维码 / NFC</el-dropdown-item>
                     <el-dropdown-item command="delete" divided>删除</el-dropdown-item>
                   </el-dropdown-menu>
                 </template>
