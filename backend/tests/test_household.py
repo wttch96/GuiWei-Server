@@ -59,8 +59,9 @@ def test_member_ai_is_isolated_and_cannot_execute_admin_tool(app, client, auth, 
     ).status_code == 200
     assert client.put(
         f"/api/auth/users/{member_id}", headers=auth,
-        json={"username": "member", "nickname": "玉兰", "household_role": "女主人"},
+        json={"username": "member", "household_role": "女主人"},
     ).status_code == 200
+    assert client.patch("/api/auth/me", headers=headers, json={"nickname": "玉兰"}).status_code == 200
     model = FakeModel([
         AIMessage(content="admin answer"),
         AIMessage(content="", tool_calls=[
@@ -90,6 +91,28 @@ def test_member_ai_is_isolated_and_cannot_execute_admin_tool(app, client, auth, 
     assert client.get(base + "/messages", headers=headers).json["data"][0]["content"] == "member private"
     assert client.delete(base, headers=headers).status_code == 200
     assert client.get(base + "/messages", headers=auth).json["data"][0]["content"] == "admin private"
+
+
+def test_member_can_update_own_nickname_on_public_api(client, auth, member):
+    member_id, headers = member
+    endpoint = "/api/auth/me"
+    public_listener = {"guiwei.local_management": False}
+    before = client.get(endpoint, headers=auth).json["data"]
+    change = {"nickname": "  小雨  ", "username": "admin", "role": "admin", "household_role": "男主人"}
+    assert client.patch(endpoint, json=change).status_code == 401
+    updated = client.patch(endpoint, headers=headers, json=change, environ_overrides=public_listener)
+    assert updated.status_code == 200, updated.json
+    user = updated.json["data"]
+    assert user["id"] == member_id and user["nickname"] == "小雨"
+    assert user["username"] == "member" and user["role"] == "member" and not user["household_role"]
+    assert client.get(endpoint, headers=auth).json["data"] == before
+    logs = client.get(f"/api/logs?actor_id={member_id}", headers=auth).json["data"]["items"]
+    profile_change = next(row for row in logs if row["action"] == "update_account")
+    assert profile_change["actor_id"] == member_id and profile_change["entity_id"] == member_id
+    assert profile_change["detail"] == {"nickname": {"before": "", "after": "小雨"}}
+    assert client.patch(endpoint, headers=headers, json={"nickname": "长" * 65}).status_code == 422
+    cleared = client.patch(endpoint, headers=headers, json={"nickname": ""})
+    assert cleared.json["data"]["nickname"] == ""
 
 
 def test_support_number_links_to_sanitized_admin_log(client, auth, member):

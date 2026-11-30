@@ -1,7 +1,11 @@
+import AppIntents
 import SwiftUI
 
 struct AccountView: View {
     @Environment(GuiWeiAPI.self) private var api
+    @State private var editNickname = false
+    @State private var nicknameDraft = ""
+    @State private var savingNickname = false
     @State private var showPassword = false
     @State private var showBalance = false
     @State private var confirmSignOut = false
@@ -9,13 +13,21 @@ struct AccountView: View {
 
     var body: some View {
         List {
-            Section {
-                Label(api.nickname.isEmpty ? api.username : api.nickname, systemImage: "person.crop.circle")
-                    .font(.headline)
-                if !api.nickname.isEmpty { LabeledContent("用户名", value: api.username) }
+            Section("个人资料") {
+                LabeledContent("用户名", value: api.username)
+                LabeledContent("昵称", value: api.nickname.isEmpty ? "未设置" : api.nickname)
+                Button("修改昵称", systemImage: "pencil") {
+                    nicknameDraft = api.nickname
+                    editNickname = true
+                }
+                .disabled(savingNickname)
                 if !api.householdRole.isEmpty { LabeledContent("家庭身份", value: api.householdRole) }
             }
             AppearanceSettings()
+            Section("Siri") {
+                Text("嘿 Siri，用归位查找物品")
+                ShortcutsLink()
+            }
             Section("账号安全") {
                 Button("修改密码", systemImage: "lock") { showPassword = true }
                 if !api.canUnlockWithFaceID {
@@ -51,13 +63,32 @@ struct AccountView: View {
                 }
             }
         }
-        .navigationTitle("账户与设置")
+        .navigationTitle("我的")
+        .alert("修改昵称", isPresented: $editNickname) {
+            TextField("昵称", text: $nicknameDraft)
+            Button("保存", action: saveNickname)
+            Button("取消", role: .cancel) {}
+        } message: {
+            Text("昵称最多 64 个字符，留空可清除。")
+        }
         .sheet(isPresented: $showPassword) { PasswordView() }
         .sheet(isPresented: $showBalance) { BalanceView() }
         .confirmationDialog("退出登录？", isPresented: $confirmSignOut, titleVisibility: .visible) {
             Button("退出登录", role: .destructive) { api.signOut() }
         } message: {
             Text("下次打开归位时需用账号密码登录。")
+        }
+    }
+
+    private func saveNickname() {
+        savingNickname = true
+        Task {
+            defer { savingNickname = false }
+            do {
+                try await api.updateNickname(nicknameDraft)
+            } catch {
+                api.report(error)
+            }
         }
     }
 

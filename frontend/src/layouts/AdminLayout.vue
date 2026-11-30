@@ -14,6 +14,9 @@ const store = useAuthStore()
 
 const collapsed = ref(false)
 const mainRef = ref()
+const profileVisible = ref(false)
+const profileSaving = ref(false)
+const nickname = ref('')
 const pwdVisible = ref(false)
 const pwdSaving = ref(false)
 const pwdRef = ref()
@@ -97,7 +100,25 @@ async function submitPassword() {
   }
 }
 
+async function submitProfile() {
+  if (profileSaving.value) return
+  profileSaving.value = true
+  try {
+    await store.updateNickname(nickname.value)
+    ElMessage.success('昵称已更新')
+    profileVisible.value = false
+  } catch {
+    // 请求层已显示错误，保留输入以便重试。
+  } finally {
+    profileSaving.value = false
+  }
+}
+
 async function onCommand(command) {
+  if (command === 'profile') {
+    nickname.value = store.admin?.nickname || ''
+    profileVisible.value = true
+  }
   if (command === 'users') router.push({ name: 'users' })
   if (command === 'password') openPassword()
   if (command === 'logout') {
@@ -183,6 +204,7 @@ watch(
             </button>
             <template #dropdown>
               <el-dropdown-menu>
+                <el-dropdown-item command="profile">个人资料</el-dropdown-item>
                 <el-dropdown-item v-if="store.isAdmin" command="users">用户管理</el-dropdown-item>
                 <el-dropdown-item command="password">修改密码</el-dropdown-item>
                 <el-dropdown-item command="logout" divided>退出登录</el-dropdown-item>
@@ -196,6 +218,18 @@ watch(
         <router-view />
       </el-main>
     </el-container>
+
+    <el-dialog v-model="profileVisible" title="个人资料" width="min(420px, 92vw)" append-to-body>
+      <el-form label-position="top" @submit.prevent="submitProfile">
+        <el-form-item label="用户名">
+          <span>{{ store.admin?.username }}</span>
+        </el-form-item>
+        <el-form-item label="昵称">
+          <el-input v-model="nickname" placeholder="未设置" maxlength="64" clearable />
+        </el-form-item>
+        <el-button type="primary" native-type="submit" :loading="profileSaving">保存昵称</el-button>
+      </el-form>
+    </el-dialog>
 
     <el-dialog v-model="pwdVisible" title="修改密码" width="420px" append-to-body>
       <el-form ref="pwdRef" :model="pwdForm" :rules="pwdRules" label-position="top">

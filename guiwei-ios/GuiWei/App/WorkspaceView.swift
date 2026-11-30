@@ -7,7 +7,7 @@ struct WorkspaceView: View {
     @State private var storagePath: [Route] = []
     @State private var capturePath: [Route] = []
     @State private var assistantPath: [Route] = []
-    @State private var searchPath: [Route] = []
+    @State private var accountPath: [Route] = []
 
     var body: some View {
         TabView(selection: $selectedTab) {
@@ -20,6 +20,13 @@ struct WorkspaceView: View {
                 WorkspaceStack(path: $storagePath) {
                     ItemsView(showRoomBrowser: true)
                         .navigationTitle("收纳")
+                }
+            }
+            Tab("助手", systemImage: "sparkles", value: .assistant) {
+                WorkspaceStack(path: $assistantPath) {
+                    ChatView()
+                        .navigationTitle("AI 收纳助手")
+                        .navigationBarTitleDisplayMode(.inline)
                 }
             }
             Tab("拍照", systemImage: "camera", value: .capture) {
@@ -37,16 +44,9 @@ struct WorkspaceView: View {
                         }
                 }
             }
-            Tab("助手", systemImage: "sparkles", value: .assistant) {
-                WorkspaceStack(path: $assistantPath) {
-                    ChatView()
-                        .navigationTitle("AI 收纳助手")
-                        .navigationBarTitleDisplayMode(.inline)
-                }
-            }
-            Tab(value: .search, role: .search) {
-                WorkspaceStack(path: $searchPath) {
-                    GlobalSearchView()
+            Tab("我的", systemImage: "person.crop.circle", value: .account) {
+                WorkspaceStack(path: $accountPath) {
+                    AccountView()
                 }
             }
         }

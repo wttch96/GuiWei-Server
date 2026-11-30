@@ -5,7 +5,7 @@ from io import BytesIO
 from pathlib import Path
 
 from flask import current_app
-from PIL import Image, UnidentifiedImageError
+from PIL import Image, ImageOps, UnidentifiedImageError
 from sqlalchemy import func
 from sqlalchemy.orm import joinedload
 from werkzeug.utils import secure_filename
@@ -42,6 +42,26 @@ def photo_abs_path(photo: Photo) -> Path:
     if root not in path.parents and path != root:
         raise ApiError("非法的文件路径", 400)
     return path
+
+
+def resized_photo(path: Path, max_px: int) -> tuple[BytesIO, str, str]:
+    """生成等比预览，保留透明通道并应用原图方向。"""
+    output = BytesIO()
+    try:
+        with Image.open(path) as original, ImageOps.exif_transpose(original) as preview:
+            preview.thumbnail((max_px, max_px), Image.Resampling.LANCZOS)
+            if "A" in preview.getbands() or "transparency" in preview.info:
+                preview.convert("RGBA").save(output, format="PNG", optimize=True)
+                mime, extension = "image/png", "png"
+            else:
+                preview.convert("RGB").save(output, format="JPEG", quality=80, optimize=True)
+                mime, extension = "image/jpeg", "jpg"
+    except FileNotFoundError as exc:
+        raise ApiError("照片文件不存在", 404) from exc
+    except (OSError, Image.DecompressionBombError) as exc:
+        raise ApiError("无法生成图片预览", 422) from exc
+    output.seek(0)
+    return output, mime, extension
 
 
 def save_upload(file_storage, item_id: int | None = None) -> Photo:

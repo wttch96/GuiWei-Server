@@ -11,17 +11,6 @@ struct DashboardView: View {
     var body: some View {
         List {
             Section {
-                LabeledContent("当前连接") {
-                    if let connection = api.connection {
-                        Label(connection.title, systemImage: connection == .local ? "wifi" : "globe")
-                            .foregroundStyle(palette.accent)
-                    } else {
-                        Label(api.checkingConnection ? "正在连接" : "离线", systemImage: "wifi.slash")
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
-            Section {
                 LazyVGrid(columns: [GridItem(.adaptive(minimum: statWidth), spacing: 12)], spacing: 12) {
                     stat("房间", "house", overview?.counts["rooms"], palette.accent)
                     stat("容器", "archivebox", overview?.counts["containers"], .blue)
@@ -67,16 +56,28 @@ struct DashboardView: View {
         }
         .navigationTitle("归位")
         .toolbar {
-            ToolbarItem(placement: .topBarTrailing) {
-                NavigationLink(value: Route.account) {
-                    Label("账户与设置", systemImage: "person.crop.circle")
-                }
+            ToolbarItem(placement: .topBarLeading) {
+                connectionStatus
             }
         }
         .busyOverlay(loading)
         .task { await load() }
         .refreshable { await load() }
         .sheet(isPresented: $newItem) { ItemEditor { await load() } }
+    }
+
+    private var connectionStatus: some View {
+        let title = api.connection.map { $0 == .local ? "局域网" : $0.title }
+            ?? (api.checkingConnection ? "连接中" : "离线")
+        let icon = switch api.connection {
+        case .local: "wifi"
+        case .publicHTTPS: "globe"
+        case nil: api.checkingConnection ? "ellipsis" : "wifi.slash"
+        }
+        return Label(title, systemImage: icon)
+            .font(.caption.weight(.medium))
+            .foregroundStyle(api.connection != nil ? palette.accent : Color.secondary)
+            .accessibilityLabel("当前连接：\(title)")
     }
 
     private func stat(_ title: String, _ icon: String, _ count: Int?, _ color: Color) -> some View {

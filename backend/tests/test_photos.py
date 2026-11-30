@@ -1,4 +1,7 @@
 import json
+from io import BytesIO
+
+from PIL import Image
 
 from tests.conftest import create_room
 
@@ -26,6 +29,51 @@ def test_upload_and_download_photo(client, auth, png_bytes, token):
     assert response.status_code == 200
     assert response.mimetype == "image/png"
     assert len(response.data) > 0
+
+
+def test_photo_preview_scales_and_public_download_preserves_original(app, client, auth):
+    app.config["TUNNEL_PUBLIC_URL"] = "https://guiwei.example.test"
+    original = BytesIO()
+    Image.new("RGBA", (400, 200), (80, 120, 160, 96)).save(original, "PNG")
+    data = original.getvalue()
+    photo = _upload(client, auth, data)
+    path = f"/api/photos/{photo['id']}/file"
+    public = {"base_url": app.config["TUNNEL_PUBLIC_URL"], "headers": auth}
+
+    local = client.get(path, headers=auth)
+    assert local.data == data
+    preview = client.get(path, **public)
+    assert preview.status_code == 200 and preview.mimetype == "image/png"
+    with Image.open(BytesIO(preview.data)) as image:
+        assert image.size == (100, 50)
+        assert image.getpixel((5, 5))[3] == 96
+
+    explicit = client.get(f"{path}?max_px=160", **public)
+    with Image.open(BytesIO(explicit.data)) as image:
+        assert image.size == (160, 80)
+    assert explicit.headers["ETag"] != preview.headers["ETag"]
+    response = client.get(path, base_url=public["base_url"],
+                          headers={**auth, "If-None-Match": preview.headers["ETag"]})
+    assert response.status_code == 304
+    assert response.headers["Cache-Control"] == "private, no-cache"
+
+    download = client.get(f"{path}?download=1", **public)
+    assert download.data == data and "attachment" in download.headers["Content-Disposition"]
+    assert client.get(f"{path}?max_px=0", **public).status_code == 422
+    assert client.get(f"{path}?max_px=invalid", **public).status_code == 422
+    assert client.get(f"{path}?max_px=100").status_code == 401
+
+
+def test_photo_preview_respects_orientation_and_does_not_enlarge(client, auth):
+    original = BytesIO()
+    orientation = Image.Exif()
+    orientation[274] = 6
+    Image.new("RGB", (40, 20), "white").save(original, "JPEG", exif=orientation)
+    photo = _upload(client, auth, original.getvalue())
+    preview = client.get(f"/api/photos/{photo['id']}/file?max_px=100", headers=auth)
+    with Image.open(BytesIO(preview.data)) as image:
+        assert image.size == (20, 40)
+        assert image.getexif().get(274) is None
 
 
 def test_reject_non_image(client, auth):

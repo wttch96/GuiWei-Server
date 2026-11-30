@@ -13,7 +13,7 @@ from app.utils.errors import ApiError
 
 PUBLIC_ENDPOINTS = {"auth.login", "health.check"}
 MEMBER_ENDPOINTS = {
-    "auth.me", "auth.change_password", "auth.logout",
+    "auth.me", "auth.update_me", "auth.change_password", "auth.logout",
     "rooms.list_rooms", "rooms.get_room", "rooms.room_tree",
     "containers.list_containers", "containers.container_tree", "containers.get_container",
     "containers.view_label",

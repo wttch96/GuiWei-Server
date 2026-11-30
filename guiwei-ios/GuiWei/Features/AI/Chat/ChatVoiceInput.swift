@@ -3,7 +3,7 @@ import Observation
 
 @MainActor @Observable final class ChatVoiceInput {
     enum Phase {
-        case idle, requesting, recording
+        case idle, requesting, recording, ready
     }
 
     private(set) var phase = Phase.idle
@@ -12,7 +12,7 @@ import Observation
     @ObservationIgnored private var operation: Task<Void, Never>?
     @ObservationIgnored private var limit: Task<Void, Never>?
 
-    func start(using api: GuiWeiAPI, maxSeconds: Int, submit: @escaping (Data) -> Void) {
+    func start(using api: GuiWeiAPI, maxSeconds: Int) {
         guard phase == .idle else { return }
         phase = .requesting
         operation = Task {
@@ -25,11 +25,12 @@ import Observation
                 return
             }
             do {
-                try startRecording()
+                try startRecording(maxSeconds: maxSeconds)
                 limit = Task {
                     try? await Task.sleep(for: .seconds(maxSeconds))
                     guard !Task.isCancelled else { return }
-                    finish(using: api, submit: submit)
+                    stopCapture()
+                    phase = .ready
                 }
             } catch {
                 cancel()
@@ -39,8 +40,10 @@ import Observation
     }
 
     func finish(using api: GuiWeiAPI, submit: (Data) -> Void) {
-        guard phase == .recording, let url = recordingURL else { return }
-        stopRecording()
+        if phase == .requesting { cancel() }
+        guard let url = recordingURL else { return }
+        stopCapture()
+        recordingURL = nil
         phase = .idle
         defer { try? FileManager.default.removeItem(at: url) }
         do {
@@ -52,42 +55,40 @@ import Observation
     }
 
     func cancel() {
-        guard phase == .requesting || phase == .recording else { return }
         operation?.cancel()
         operation = nil
-        let url = recordingURL
-        stopRecording()
-        if let url { try? FileManager.default.removeItem(at: url) }
+        stopCapture()
+        if let recordingURL { try? FileManager.default.removeItem(at: recordingURL) }
+        recordingURL = nil
         phase = .idle
     }
 
-    private func startRecording() throws {
+    private func startRecording(maxSeconds: Int) throws {
         let session = AVAudioSession.sharedInstance()
         let url = FileManager.default.temporaryDirectory
             .appendingPathComponent(UUID().uuidString).appendingPathExtension("m4a")
         recordingURL = url
         try session.setCategory(.record, mode: .measurement)
-        try session.setActive(true)
         let audioRecorder = try AVAudioRecorder(url: url, settings: [
             AVFormatIDKey: kAudioFormatMPEG4AAC,
             AVSampleRateKey: 16_000,
             AVNumberOfChannelsKey: 1,
             AVEncoderBitRateKey: 32_000,
         ])
-        guard audioRecorder.record() else { throw APIError(message: "无法录音") }
+        try session.setActive(true)
         recorder = audioRecorder
+        guard audioRecorder.record(forDuration: TimeInterval(maxSeconds)) else {
+            throw APIError(message: "无法录音")
+        }
         phase = .recording
     }
 
-    private func stopRecording() {
+    private func stopCapture() {
         limit?.cancel()
         limit = nil
-        recorder?.stop()
-        recorder = nil
-        if recordingURL != nil {
-            try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
-            recordingURL = nil
-        }
+        guard let recorder else { return }
+        recorder.stop()
+        try? AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
+        self.recorder = nil
     }
-
 }

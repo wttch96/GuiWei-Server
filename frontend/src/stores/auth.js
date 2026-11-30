@@ -20,19 +20,27 @@ export const useAuthStore = defineStore('auth', {
     adminName: (state) => state.admin?.nickname || state.admin?.username || '管理员',
   },
   actions: {
+    setAdmin(admin) {
+      this.admin = admin
+      localStorage.setItem('guiwei_admin', JSON.stringify(admin || {}))
+    },
     async login(form) {
       const data = await authApi.login(form)
       this.token = data.token
-      this.admin = data.admin
       localStorage.setItem('guiwei_token', data.token)
-      localStorage.setItem('guiwei_admin', JSON.stringify(data.admin || {}))
+      this.setAdmin(data.admin)
       return data
     },
     async fetchMe() {
+      const token = this.token
       const admin = await authApi.getMe()
-      this.admin = admin
-      localStorage.setItem('guiwei_admin', JSON.stringify(admin || {}))
+      if (this.token === token) this.setAdmin(admin)
       return admin
+    },
+    async updateNickname(nickname) {
+      const token = this.token
+      const admin = await authApi.updateNickname(nickname)
+      if (this.token === token) this.setAdmin(admin)
     },
     logout() {
       this.token = ''

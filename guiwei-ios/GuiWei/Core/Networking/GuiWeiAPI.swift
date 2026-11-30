@@ -27,6 +27,8 @@ enum GuiWeiServer: String {
 }
 
 @Observable final class GuiWeiAPI {
+    static let shared = GuiWeiAPI()
+
     private enum FaceIDState: String {
         case disabled, ready, needsPassword
     }
@@ -166,6 +168,13 @@ enum GuiWeiServer: String {
         }
     }
 
+    func updateNickname(_ nickname: String) async throws {
+        let generation = sessionGeneration
+        let account: LoginResult.Admin = try await send("auth/me", method: "PATCH", body: ["nickname": nickname])
+        guard generation == sessionGeneration else { throw CancellationError() }
+        applyAccount(account)
+    }
+
     private func applyAccount(_ account: LoginResult.Admin) {
         username = account.username
         nickname = account.nickname ?? ""
@@ -295,19 +304,22 @@ enum GuiWeiServer: String {
         )
     }
 
-    func response(for request: URLRequest) async throws -> (Data, HTTPURLResponse) {
+    func response(
+        for request: URLRequest, prepare: (URLRequest) -> URLRequest = { $0 }
+    ) async throws -> (Data, HTTPURLResponse) {
         let generation = sessionGeneration
+        let outbound = prepare(request)
         let result: (Data, HTTPURLResponse)
         do {
-            result = try await transport.response(for: request)
+            result = try await transport.response(for: outbound)
         } catch let error as URLError where error.code != .cancelled {
             guard generation == sessionGeneration else { throw CancellationError() }
             let server = try await connectedServer(refresh: true)
             guard generation == sessionGeneration else { throw CancellationError() }
             // A write may have reached the server before the connection failed.
             guard request.httpMethod == "GET" else { throw error }
-            let retry = try transport.reroute(request, to: server.address)
-            guard retry.url != request.url else { throw error }
+            let retry = prepare(try transport.reroute(request, to: server.address))
+            guard retry.url != outbound.url else { throw error }
             result = try await transport.response(for: retry)
         }
         guard generation == sessionGeneration else { throw CancellationError() }

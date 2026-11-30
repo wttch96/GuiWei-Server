@@ -3,7 +3,9 @@ from flask import Blueprint, g, jsonify, request
 
 from app.extensions import db
 from app.models import Admin
-from app.schemas.auth import AccountProfileIn, ChangePasswordIn, CreateMemberIn, LoginIn, SetAccountStatusIn
+from app.schemas.auth import (
+    AccountProfileIn, ChangePasswordIn, CreateMemberIn, LoginIn, SetAccountStatusIn, UpdateNicknameIn,
+)
 from app.schemas.common import parse_body
 from app.services import admin_service, login_limit_service, log_service
 from app.utils.auth import admin_public, create_access_token
@@ -97,6 +99,15 @@ def set_user_status(user_id: int):
 @bp.get("/me")
 def me():
     return ok(admin_public(g.admin))
+
+
+@bp.patch("/me")
+def update_me():
+    body = parse_body(UpdateNicknameIn)
+    account = g.admin
+    admin_service.update_profile(account, username=account.username, nickname=body.nickname,
+                                 household_role=account.household_role)
+    return ok(admin_public(account))
 
 
 @bp.post("/change-password")

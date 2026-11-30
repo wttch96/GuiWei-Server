@@ -25,7 +25,8 @@ struct PhotoTile: View {
         }
         .task(id: "\(photo?.id ?? 0):\(photo?.updatedAt ?? "")") {
             image = nil
-            if let photo, let data = try? await api.photoData(photo), !Task.isCancelled {
+            if let photo, let data = try? await api.photoData(photo, publicMaxPixels: min(maxPixels, 100)),
+               !Task.isCancelled {
                 image = PhotoInput.thumbnail(data, maxPixels: maxPixels)
             }
         }

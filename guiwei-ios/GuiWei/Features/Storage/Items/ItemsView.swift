@@ -35,9 +35,12 @@ struct ItemsView: View {
         .searchable(text: $filter.query, prompt: "搜索物品名称、描述或标签")
         .toolbar {
             if showRoomBrowser {
-                ToolbarItem(placement: .topBarLeading) {
+                ToolbarItemGroup(placement: .topBarLeading) {
                     NavigationLink(value: Route.rooms) {
                         Label("房间", systemImage: "house")
+                    }
+                    NavigationLink(value: Route.search) {
+                        Label("全局搜索", systemImage: "magnifyingglass")
                     }
                 }
             }

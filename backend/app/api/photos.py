@@ -1,4 +1,8 @@
 """照片上传、下载、关联与 AI 识图。"""
+from hashlib import sha256
+from pathlib import Path
+from urllib.parse import urlsplit
+
 from flask import Blueprint, current_app, g, request, send_file
 
 from app.extensions import db
@@ -64,17 +68,45 @@ def get_photo(photo_id: int):
 def photo_file(photo_id: int):
     photo = photo_service.get_photo(photo_id)
     as_attachment = request.args.get("download") in {"1", "true", "yes"}
-    response = send_file(
-        photo_service.photo_abs_path(photo),
-        mimetype=photo.mime_type,
-        conditional=True,
-        as_attachment=as_attachment,
-        download_name=photo.original_name or f"photo-{photo.id}",
-    )
+    default_size = 100 if not as_attachment and _public_photo_request() else None
+    max_px = int_arg("max_px", default_size)
+    path = photo_service.photo_abs_path(photo)
+    filename = photo.original_name or f"photo-{photo.id}"
+    try:
+        if max_px is None:
+            response = send_file(path, mimetype=photo.mime_type, conditional=True,
+                                 as_attachment=as_attachment, download_name=filename)
+        else:
+            if not 1 <= max_px <= 2048:
+                raise ApiError("max_px 须为 1 至 2048 之间的整数", 422)
+            response = _send_resized_photo(path, filename, max_px, as_attachment)
+    except FileNotFoundError as exc:
+        raise ApiError("照片文件不存在", 404) from exc
     # 必须让浏览器每次回源校验：SQLite 会复用已删除照片的最大 ID，
     # 若允许长时间强缓存，新照片会显示成旧照片（ETag/Last-Modified 仍可命中 304）。
     response.headers["Cache-Control"] = "private, no-cache"
     return response
+
+
+def _public_photo_request() -> bool:
+    try:
+        public_host = urlsplit(current_app.config["TUNNEL_PUBLIC_URL"].strip()).hostname
+        return bool(public_host) and urlsplit(f"//{request.host}").hostname == public_host
+    except ValueError:
+        return False
+
+
+def _send_resized_photo(path: Path, filename: str, max_px: int, as_attachment: bool):
+    stat = path.stat()
+    fingerprint = f"preview-v1:{path.name}:{stat.st_mtime_ns}:{stat.st_size}:{max_px}"
+    etag = sha256(fingerprint.encode()).hexdigest()
+    if request.if_none_match.contains_weak(etag):
+        response = current_app.response_class(status=304)
+        response.set_etag(etag)
+        return response
+    preview, mime, extension = photo_service.resized_photo(path, max_px)
+    return send_file(preview, mimetype=mime, conditional=True, etag=etag,
+                     as_attachment=as_attachment, download_name=f"{Path(filename).stem}.{extension}")
 
 
 @bp.post("/photos/<int:photo_id>/attach")

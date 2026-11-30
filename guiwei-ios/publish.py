@@ -7,7 +7,7 @@ import re
 import shutil
 import tempfile
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
@@ -22,7 +22,15 @@ def publish(ipa: Path, origin: str, notes: str) -> None:
     base = f"{origin}/altstore"
 
     with ZipFile(ipa) as archive:
+        entries = [PurePosixPath(name) for name in archive.namelist()]
+        if any(part == "__MACOSX" or part.startswith("._") for entry in entries for part in entry.parts):
+            raise ValueError("IPA 含有 macOS 隐藏元数据，请清理后重新打包")
+        apps = {entry.parts[1] for entry in entries
+                if len(entry.parts) >= 2 and entry.parts[0] == "Payload" and entry.parts[1].endswith(".app")}
+        if apps != {"GuiWei.app"} or archive.testzip() is not None:
+            raise ValueError("IPA 须包含完整的 Payload/GuiWei.app")
         info = plistlib.loads(archive.read("Payload/GuiWei.app/Info.plist"))
+        archive.getinfo(f"Payload/GuiWei.app/{info['CFBundleExecutable']}")
     version, build = info["CFBundleShortVersionString"], info["CFBundleVersion"]
     if info["CFBundleIdentifier"] != BUNDLE_ID:
         raise ValueError("IPA 的 Bundle ID 必须与已安装的归位一致")

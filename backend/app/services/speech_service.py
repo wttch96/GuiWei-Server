@@ -23,7 +23,8 @@ _transcription_slot = BoundedSemaphore()
 
 
 def status() -> dict:
-    return {"installed": find_spec("faster_whisper") is not None, "max_seconds": MAX_SECONDS}
+    installed = all(find_spec(module) is not None for module in ("faster_whisper", "opencc"))
+    return {"installed": installed, "max_seconds": MAX_SECONDS}
 
 
 @lru_cache(maxsize=1)
@@ -31,6 +32,13 @@ def _model(name: str, cache_dir: str):
     from faster_whisper import WhisperModel
 
     return WhisperModel(name, device="cpu", compute_type="int8", download_root=cache_dir)
+
+
+@lru_cache(maxsize=1)
+def _simplified_converter():
+    from opencc import OpenCC
+
+    return OpenCC("t2s")
 
 
 def _decode(content: bytes, audio_format: str):
@@ -81,10 +89,12 @@ def transcribe(upload: FileStorage | None) -> str:
         cfg = current_app.config
         model = _model(cfg["WHISPER_MODEL"], cfg["WHISPER_CACHE_DIR"])
         language = cfg["WHISPER_LANGUAGE"].strip().lower()
-        segments, _ = model.transcribe(
+        segments, info = model.transcribe(
             audio, language=None if language == "auto" else language, vad_filter=True,
         )
         text = "".join(segment.text for segment in segments).strip()
+        if text and (language == "zh" or (language == "auto" and getattr(info, "language", None) == "zh")):
+            text = _simplified_converter().convert(text)
     except ApiError:
         raise
     except Exception as exc:

@@ -17,6 +17,7 @@ struct ChatView: View {
     @State private var sending = false
     @State private var loading = true
     @State private var voice = ChatVoiceInput()
+    @State private var voiceWillCancel = false
     @FocusState private var composing: Bool
 
     private let suggestions = [
@@ -101,19 +102,19 @@ struct ChatView: View {
         }
         .onDisappear {
             composing = false
-            voice.cancel()
+            endRecording(cancel: true)
         }
         .onChange(of: scenePhase) { _, phase in
             if phase == .background {
                 composing = false
-                voice.cancel()
+                endRecording(cancel: true)
             }
         }
         .onReceive(NotificationCenter.default.publisher(for: AVAudioSession.interruptionNotification)) { notification in
             guard voice.phase == .recording,
                   notification.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt == AVAudioSession.InterruptionType.began.rawValue
             else { return }
-            voice.cancel()
+            endRecording(cancel: true)
             api.alert = "录音已中断，请重新录制"
         }
         .busyOverlay(loading)
@@ -208,19 +209,12 @@ struct ChatView: View {
             }
 
             HStack(alignment: .bottom, spacing: 8) {
-                if voice.phase == .recording {
-                    HStack(spacing: 8) {
-                        Label("录音中", systemImage: "waveform")
-                            .foregroundStyle(.red)
-                        Spacer(minLength: 0)
-                        Button("取消", action: voice.cancel)
-                            .padding(.horizontal, 4)
-                            .frame(minWidth: 44, minHeight: 44)
-                            .contentShape(Rectangle())
-                            .accessibilityLabel("取消录音")
-                    }
-                    .font(.subheadline)
-                    .padding(.leading, 8)
+                if voice.phase != .idle {
+                    Label(recordingHint, systemImage: voiceWillCancel ? "xmark" : "waveform")
+                        .font(.footnote)
+                        .foregroundStyle(voiceWillCancel ? Color.red : Color.secondary)
+                        .padding(.leading, 8)
+                        .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
                 } else {
                     TextField("发消息给归位助手", text: $input, axis: .vertical)
                         .lineLimit(1...5)
@@ -233,14 +227,7 @@ struct ChatView: View {
                 }
 
                 if voice.phase != .idle || draftIsEmpty {
-                    composerButton(
-                        voice.phase == .recording ? "stop.fill" : "mic",
-                        label: voice.phase == .recording ? "结束录音并发送" : "语音输入",
-                        filled: voice.phase == .recording,
-                        action: toggleRecording
-                    )
-                    .disabled(composerBusy || voice.phase == .requesting)
-                    .opacity(composerBusy || voice.phase == .requesting ? 0.45 : 1)
+                    holdToTalk
                 } else {
                     composerButton("arrow.up", label: "发送", filled: true) { send(input) }
                         .disabled(composerBusy)
@@ -259,6 +246,42 @@ struct ChatView: View {
         .background(Color(uiColor: .systemBackground))
     }
 
+    private var recordingHint: String {
+        switch voice.phase {
+        case .idle: ""
+        case .requesting: "正在启用麦克风"
+        case .ready: "录音已达上限"
+        case .recording: voiceWillCancel ? "松开取消录音" : "录音中 · 上拖取消"
+        }
+    }
+
+    private var holdToTalk: some View {
+        let recording = voice.phase != .idle
+        let title = recording ? (voiceWillCancel ? "松开取消" : "松开发送") : "按住说话"
+        return Label(title, systemImage: "mic")
+            .font(.subheadline.weight(.semibold))
+            .padding(.horizontal, 12)
+            .frame(minHeight: 44)
+            .foregroundStyle(recording ? palette.onAccent : Color.primary)
+            .background(recording ? (voiceWillCancel ? Color.red : palette.accent) : .clear, in: .capsule)
+            .contentShape(.rect)
+            .gesture(HoldToTalkGesture(
+                onBegin: startRecording,
+                onMove: { voiceWillCancel = $0 },
+                onEnd: endRecording
+            ))
+            .accessibilityAddTraits(.isButton)
+            .accessibilityLabel(recording ? "结束录音并发送" : "语音输入")
+            .accessibilityHint(recording ? "" : "按住录音，松开发送，向上拖动取消")
+            .accessibilityAction {
+                if recording { endRecording(cancel: false) } else { startRecording() }
+            }
+            .accessibilityAction(named: Text("取消录音")) { endRecording(cancel: true) }
+            .disabled(composerBusy)
+            .opacity(composerBusy ? 0.45 : 1)
+            .accessibilityIdentifier("chat.holdToTalk")
+    }
+
     private func composerButton(_ icon: String, label: String, filled: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Image(systemName: icon)
@@ -273,15 +296,20 @@ struct ChatView: View {
         .accessibilityLabel(label)
     }
 
-    private func toggleRecording() {
-        if voice.phase == .recording {
-            voice.finish(using: api, submit: sendVoice)
-        } else if let status, status.speech?.installed != true {
+    private func startRecording() {
+        guard !composerBusy, voice.phase == .idle else { return }
+        voiceWillCancel = false
+        if let status, status.speech?.installed != true {
             api.alert = "后端尚未启用语音转写，请安装 requirements-voice.txt，然后重新打开助手"
         } else {
             composing = false
-            voice.start(using: api, maxSeconds: status?.speech?.maxSeconds ?? 60, submit: sendVoice)
+            voice.start(using: api, maxSeconds: status?.speech?.maxSeconds ?? 60)
         }
+    }
+
+    private func endRecording(cancel: Bool) {
+        voiceWillCancel = false
+        if cancel { voice.cancel() } else { voice.finish(using: api, submit: sendVoice) }
     }
 
     private func sendVoice(_ audio: Data) {

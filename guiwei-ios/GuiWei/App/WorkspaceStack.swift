@@ -11,6 +11,8 @@ struct WorkspaceStack<Root: View>: View {
                     switch route {
                     case .rooms:
                         RoomsView().navigationTitle("房间")
+                    case .search:
+                        GlobalSearchView()
                     case .room(let id, let container):
                         RoomView(id: id, initialContainer: container)
                     case .item(let id):
@@ -20,8 +22,6 @@ struct WorkspaceStack<Root: View>: View {
                             .navigationTitle("物品")
                     case .photos:
                         PhotosView().navigationTitle("图片库")
-                    case .account:
-                        AccountView()
                     case .categories:
                         TaxonomyView(kind: .category).navigationTitle("物品分类")
                     case .tags:

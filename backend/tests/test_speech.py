@@ -3,6 +3,7 @@ from io import BytesIO
 from threading import Event
 from types import SimpleNamespace
 
+import pytest
 from flask import g
 from langchain_core.messages import AIMessage, AIMessageChunk
 
@@ -55,6 +56,30 @@ def test_transcription_returns_an_editable_draft_without_starting_chat(client, a
     assert response.status_code == 200
     assert response.get_json()["data"] == {"text": "把雨伞放到储物间。"}
     assert client.get("/api/ai/sessions", headers=auth).get_json()["data"] == []
+
+
+@pytest.mark.parametrize(
+    ("language", "detected", "original", "expected"),
+    [
+        ("zh", None, "請把水杯放回廚房", "请把水杯放回厨房"),
+        ("auto", "zh", "請把水杯放回廚房", "请把水杯放回厨房"),
+        ("auto", "ja", "東京の台所", "東京の台所"),
+    ],
+)
+def test_only_chinese_transcripts_convert_to_simplified(
+    client, auth, app, monkeypatch, language, detected, original, expected,
+):
+    pytest.importorskip("opencc")
+    app.config["WHISPER_LANGUAGE"] = language
+    monkeypatch.setattr(speech_service, "find_spec", lambda _: object())
+    monkeypatch.setattr(speech_service, "_decode", lambda *_: object())
+    model = SimpleNamespace(transcribe=lambda *_args, **_kwargs: (
+        [SimpleNamespace(text=original)], SimpleNamespace(language=detected),
+    ))
+    monkeypatch.setattr(speech_service, "_model", lambda *_: model)
+    response = _upload(client, auth)
+    assert response.status_code == 200
+    assert response.get_json()["data"]["text"] == expected
 
 
 def test_voice_chat_sends_transcript_in_the_requested_session(client, auth, app, monkeypatch):

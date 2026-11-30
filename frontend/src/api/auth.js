@@ -2,6 +2,7 @@ import request from './request'
 
 export const login = (data) => request.post('/auth/login', data)
 export const getMe = () => request.get('/auth/me')
+export const updateNickname = (nickname) => request.patch('/auth/me', { nickname })
 export const createMember = (data) => request.post('/auth/members', data)
 export const listUsers = () => request.get('/auth/users')
 export const updateUser = (id, data) => request.put(`/auth/users/${id}`, data)
