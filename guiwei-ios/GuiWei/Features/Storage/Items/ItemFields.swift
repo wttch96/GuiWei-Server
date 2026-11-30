@@ -41,6 +41,16 @@ struct ItemFields: View {
             Picker("状态", selection: $draft.status) {
                 ForEach(Item.statuses, id: \.0) { Text($0.1).tag($0.0) }
             }
+            if draft.status == Item.atCompany {
+                if let location = draft.companyLocation {
+                    LabeledContent("当前所在公司", value: location)
+                    Toggle("改标到我的公司", isOn: $draft.remarkAtCompany)
+                } else {
+                    Text("保存后标记为你的公司，原收纳位置保留。")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
             TextField("色系（可选）", text: $draft.color)
             Menu("选择常见色系") {
                 Button("清除") { draft.color = "" }

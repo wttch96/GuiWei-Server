@@ -25,7 +25,7 @@ def search_items(
         container_path: 容器路径，例如 "电视柜/上层抽屉"；需同时提供 room。
         category: 分类名称。
         tag: 标签名称。
-        status: 状态，可选 in_stock / lent / used_up / discarded。
+        status: 状态，可选 in_stock / lent / at_company（在公司） / used_up / discarded。
         color_family: 色系，例如 黑色 / 白色 / 蓝色。
         limit: 返回条数，最多 50。
     """
@@ -107,7 +107,7 @@ def create_item(
         description: 物品描述。
         quantity: 数量，整数。
         unit: 单位，默认「件」。
-        status: 状态，默认 in_stock。
+        status: 状态，默认 in_stock；at_company 表示在当前登录者的公司。
         color_family: 色系（可选），例如 黑色 / 白色 / 蓝色；不确定就留空。
         purchase_date: 购买日期（可选），格式 YYYY-MM-DD。
         production_date: 生产日期（可选），格式 YYYY-MM-DD。
@@ -159,6 +159,7 @@ def update_item(
     production_date: str | None = None,
     valid_period: str | None = None,
     expiry_date: str | None = None,
+    remark_at_company: bool = False,
 ) -> str:
     """更新物品字段。只传需要修改的字段。
 
@@ -168,7 +169,8 @@ def update_item(
         description: 新描述。
         quantity: 新数量。
         unit: 新单位。
-        status: 新状态：in_stock / lent / used_up / discarded。
+        status: 新状态：in_stock / lent / at_company（在当前登录者的公司） / used_up / discarded。
+        remark_at_company: 仅当用户明确要把已在公司的物品改标到自己公司时设为 true。
         category: 新分类名称。
         tags: 新标签列表（会整体替换旧标签）。
         room: 新房间名称或 ID（移动位置时使用）。
@@ -194,6 +196,8 @@ def update_item(
     }.items():
         if value is not None:
             data[key] = value
+    if remark_at_company:
+        data["remark_at_company"] = True
     if category is not None:
         data["category_name"] = category
     if tags is not None:

@@ -7,6 +7,9 @@ struct ItemDraft {
     var quantity = 1
     var unit = "件"
     var status = "in_stock"
+    private var originalStatus: String?
+    var companyLocation: String?
+    var remarkAtCompany = false
     var color = ""
     var purchaseDate = ""
     var productionDate = ""
@@ -33,6 +36,8 @@ struct ItemDraft {
         quantity = item.quantity
         unit = item.unit
         status = item.status
+        originalStatus = item.status
+        if item.status == Item.atCompany { companyLocation = item.locationPath }
         color = item.colorFamily
         purchaseDate = item.purchaseDate
         productionDate = item.productionDate
@@ -62,11 +67,15 @@ struct ItemDraft {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
         var payload: [String: Any] = [
             "name": name, "description": description, "ai_summary": aiSummary, "quantity": quantity, "unit": unit,
-            "status": status, "color_family": color, "purchase_date": purchaseDate, "production_date": productionDate,
+            "color_family": color, "purchase_date": purchaseDate, "production_date": productionDate,
             "valid_period": validPeriod, "expiry_date": expiryDate, "room_id": room as Any? ?? NSNull(),
             "container_id": container as Any? ?? NSNull(), "tag_ids": tags.sorted(), "tag_names": names,
             "photo_ids": photos.map(\.id),
         ]
+        if status != originalStatus { payload["status"] = status }
+        if status == Item.atCompany, companyLocation != nil, remarkAtCompany {
+            payload["remark_at_company"] = true
+        }
         if category == nil, !categoryName.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
             payload["category_name"] = categoryName
         } else {

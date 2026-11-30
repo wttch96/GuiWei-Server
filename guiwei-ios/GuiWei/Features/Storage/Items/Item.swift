@@ -30,8 +30,10 @@ struct Item: Decodable, Identifiable {
         return !expiryDate.isEmpty && expiryDate < date
     }
 
+    static let atCompany = "at_company"
+
     static let statuses = [
-        ("in_stock", "在库"), ("lent", "借出"), ("used_up", "用完"), ("discarded", "已丢弃"),
+        ("in_stock", "在库"), ("lent", "借出"), (atCompany, "在公司"), ("used_up", "用完"), ("discarded", "已丢弃"),
     ]
     static let colors = ["黑色", "白色", "灰色", "米色", "棕色", "红色", "橙色", "黄色", "绿色", "青色",
                          "蓝色", "紫色", "粉色", "彩色", "其他"]

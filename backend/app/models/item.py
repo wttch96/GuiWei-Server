@@ -20,9 +20,12 @@ item_tags = db.Table(
     ),
 )
 
+AT_COMPANY = "at_company"
+
 ITEM_STATUSES = {
     "in_stock": "在库",
     "lent": "借出",
+    AT_COMPANY: "在公司",
     "used_up": "用完",
     "discarded": "已丢弃",
 }
@@ -67,6 +70,9 @@ class Item(db.Model, TimestampMixin):
     quantity = db.Column(db.Integer, default=1, nullable=False)
     unit = db.Column(db.String(20), default="件", nullable=False)
     status = db.Column(db.String(20), default="in_stock", nullable=False, index=True)
+    # 记录标记时的账号和显示名，不随改名或查看者变化。
+    company_actor_id = db.Column(db.Integer, nullable=True)
+    company_actor_name = db.Column(db.String(64), nullable=False, default="", server_default="")
     color_family = db.Column(db.String(20), default="", nullable=False, index=True)
     # 日期均为可选项，空字符串表示未填写；日期格式统一为 YYYY-MM-DD
     purchase_date = db.Column(db.String(20), default="", nullable=False)
@@ -95,6 +101,11 @@ class Item(db.Model, TimestampMixin):
         return self.photos[0] if self.photos else None
 
     def location_path(self) -> str:
+        if self.status == AT_COMPANY:
+            return f"{self.company_actor_name}的公司" if self.company_actor_name else "公司"
+        return self.storage_path()
+
+    def storage_path(self) -> str:
         parts: list[str] = []
         if self.room:
             parts.append(self.room.name)
@@ -125,6 +136,9 @@ class Item(db.Model, TimestampMixin):
                 else None
             ),
             "location_path": self.location_path(),
+            "storage_path": self.storage_path(),
+            "company_actor_id": self.company_actor_id,
+            "company_actor_name": self.company_actor_name,
             "quantity": self.quantity,
             "unit": self.unit,
             "status": self.status,

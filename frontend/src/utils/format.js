@@ -45,6 +45,7 @@ export const COLOR_FAMILIES = [
 export const STATUS_OPTIONS = [
   { value: 'in_stock', label: '在库', type: 'success' },
   { value: 'lent', label: '借出', type: 'warning' },
+  { value: 'at_company', label: '在公司', type: 'primary' },
   { value: 'used_up', label: '用完', type: 'info' },
   { value: 'discarded', label: '已丢弃', type: 'danger' },
 ]

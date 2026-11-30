@@ -1,8 +1,10 @@
 """物品服务：创建、更新、移动、搜索、删除。"""
+from flask import g, has_app_context
 from sqlalchemy import or_
 
 from app.extensions import db
 from app.models import Category, ITEM_STATUSES, Item, Photo, Tag
+from app.models.item import AT_COMPANY
 from app.services import category_service, container_service, log_service, photo_service, room_service, tag_service
 from app.utils.errors import ApiError
 
@@ -38,6 +40,22 @@ def _validate_status(status: str | None) -> str:
     if status not in ITEM_STATUSES:
         raise ApiError(f"状态无效，可选值：{', '.join(ITEM_STATUSES)}", 422)
     return status
+
+
+def _set_status(item: Item, status: str, *, remark_at_company: bool = False) -> None:
+    if remark_at_company and status != AT_COMPANY:
+        raise ApiError("仅在公司状态可重新标记公司", 422)
+    if status == AT_COMPANY:
+        if item.status != AT_COMPANY or remark_at_company:
+            actor = getattr(g, "admin", None) if has_app_context() else None
+            if actor is None:
+                raise ApiError("请登录后标记物品所在公司", 401)
+            item.company_actor_id = actor.id
+            item.company_actor_name = (actor.nickname or "").strip() or actor.username
+    else:
+        item.company_actor_id = None
+        item.company_actor_name = ""
+    item.status = status
 
 
 def _build_query(filters: dict):
@@ -154,7 +172,6 @@ def create_item(data: dict) -> dict:
         container_id=container.id if container else None,
         quantity=quantity,
         unit=(data.get("unit") or "件").strip() or "件",
-        status=_validate_status(data.get("status")),
         color_family=(data.get("color_family") or "").strip()[:20],
         purchase_date=(data.get("purchase_date") or "").strip()[:20],
         production_date=(data.get("production_date") or "").strip()[:20],
@@ -162,6 +179,7 @@ def create_item(data: dict) -> dict:
         expiry_date=(data.get("expiry_date") or "").strip()[:20],
         tags=tags,
     )
+    _set_status(item, _validate_status(data.get("status")))
     db.session.add(item)
     db.session.flush()
     _attach_photos(item, data.get("photo_ids"))
@@ -218,8 +236,9 @@ def update_item(item_id: int, data: dict) -> dict:
         item.quantity = quantity
     if "unit" in data:
         item.unit = (data.get("unit") or "件").strip() or "件"
-    if "status" in data:
-        item.status = _validate_status(data.get("status"))
+    if "status" in data or data.get("remark_at_company"):
+        status = _validate_status(data["status"]) if "status" in data else item.status
+        _set_status(item, status, remark_at_company=bool(data.get("remark_at_company")))
     if "color_family" in data:
         item.color_family = (data.get("color_family") or "").strip()[:20]
     for field, length in (
@@ -279,8 +298,12 @@ def move_item(item_id: int, room_id: int | None = None, room_name: str | None = 
     room = room_service.resolve_room(room_id, room_name)
     container = container_service.resolve_container(room.id, container_path, container_id)
     old_location = item.location_path()
+    if item.status == AT_COMPANY:
+        _set_status(item, "in_stock")
     item.room_id = room.id
     item.container_id = container.id if container else None
+    item.room = room
+    item.container = container
     log_service.record(
         "move",
         "item",

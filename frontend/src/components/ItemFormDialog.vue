@@ -33,6 +33,9 @@ const newPhotos = ref([])
 const loading = ref(false)
 const saving = ref(false)
 const savedFlag = ref(false)
+const originalStatus = ref(null)
+const companyLocation = ref('')
+const remarkAtCompany = ref(false)
 
 const form = reactive({
   name: '',
@@ -67,6 +70,9 @@ watch(
 async function init() {
   loading.value = true
   savedFlag.value = false
+  originalStatus.value = null
+  companyLocation.value = ''
+  remarkAtCompany.value = false
   newPhotos.value = []
   existingPhotos.value = []
   formRef.value?.clearValidate()
@@ -98,6 +104,8 @@ async function init() {
         valid_period: detail.valid_period || '',
         expiry_date: detail.expiry_date || '',
       })
+      originalStatus.value = form.status
+      if (detail.status === 'at_company') companyLocation.value = detail.location_path
       existingPhotos.value = detail.photos || []
       containerTree.value = []
       if (form.room_id) await loadTree(form.room_id)
@@ -184,13 +192,16 @@ async function submit() {
       description: form.description,
       quantity: Number(form.quantity) || 0,
       unit: form.unit || '件',
-      status: form.status,
       color_family: form.color_family || '',
       purchase_date: form.purchase_date || '',
       production_date: form.production_date || '',
       valid_period: form.valid_period || '',
       expiry_date: form.expiry_date || '',
       tag_names: form.tag_names,
+    }
+    if (form.status !== originalStatus.value) payload.status = form.status
+    if (form.status === 'at_company' && companyLocation.value && remarkAtCompany.value) {
+      payload.remark_at_company = true
     }
     if (form.category_name) payload.category_name = form.category_name
     else if (props.item) payload.category_id = null
@@ -351,6 +362,14 @@ const allPhotos = computed(() => [...existingPhotos.value, ...newPhotos.value])
             </el-form-item>
           </el-col>
         </el-row>
+
+        <el-form-item v-if="form.status === 'at_company'" label="所在公司">
+          <div v-if="companyLocation">
+            <div>当前：{{ companyLocation }}</div>
+            <el-checkbox v-model="remarkAtCompany">改标到我的公司</el-checkbox>
+          </div>
+          <span v-else>保存后标记为你的公司，原收纳位置保留。</span>
+        </el-form-item>
 
         <el-row :gutter="14">
           <el-col :span="6">

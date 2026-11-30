@@ -100,6 +100,7 @@ class ItemUpdate(APIModel):
     quantity: int | None = Field(default=None, ge=0)
     unit: str | None = None
     status: str | None = None
+    remark_at_company: bool = False
     color_family: str | None = Field(default=None, max_length=20)
     purchase_date: DateStr | None = None
     production_date: DateStr | None = None
